@@ -33,4 +33,6 @@ Le notebook versionné n'a pas de sorties enregistrées. Les résultats chiffré
 - **Devise.** Le propriétaire a décidé le 14 décembre 2026 que tous les rendements sont en euros, titre par titre (convertis en EUR, sans couverture).
   - Le notebook versionné est pourtant réglé sur `CONVERT_TO_EUR = False`.
   - Le fichier de change qu'il lit, `benchmark_monthly.csv`, n'est pas dans le dépôt.
-  - Il faut donc vérifier que `rets_v3.csv` et les Sharpe 1,20 / 1,23 ont bien été produits avec la conversion. Voir [`docs/historique.md`](docs/historique.md), étape 6.
+  - Les taux existent pourtant : `data/stoxx600_extraction/factors_monthly.csv.gz`, colonne `fx_trd_per_eur`, donne la devise de cotation pour 1 EUR, par titre et par mois.
+  - Le backend convertira avec cette colonne et la formule du notebook : rendement en EUR = (1 + r local) × FX(t−1) / FX(t) − 1.
+  - Il faut quand même vérifier que `rets_v3.csv` et les Sharpe 1,20 / 1,23 ont bien été produits avec la conversion. Voir [`docs/historique.md`](docs/historique.md), étape 6.
