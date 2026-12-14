@@ -1,0 +1,140 @@
+// Tests des calculs de la grille des candidats. Lancés par `npm test` (node --test).
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { test } from "node:test"
+import type { GridResponse } from "../types.ts"
+import {
+  betaOk, choiceOf, heatmap, indexGrid, neighbours, options, pickA, pickB, rank, returnAtSpread, rowOf, sharpeAtSpread,
+  strategyOf, structureIndex, weightBounds, weightsIndex,
+} from "./grid.ts"
+
+const close = (actual: number, expected: number, tolerance: number) =>
+  assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} ≠ ${expected} ± ${tolerance}`)
+
+// Grille minuscule : 2 structures × 3 jeux de poids × 2 règles = 12 candidats.
+function tiny(): GridResponse {
+  const weights = [
+    { lowRisk: 10, dividendYield: 40, momentum: 50 },
+    { lowRisk: 15, dividendYield: 40, momentum: 45 },
+    { lowRisk: 50, dividendYield: 40, momentum: 10 },
+  ]
+  const structures = [
+    { volDefinition: "bêta", momentumDefinition: "12-1", weighting: "invvol", minHoldMonths: 0 },
+    { volDefinition: "1y", momentumDefinition: "3m", weighting: "equal", minHoldMonths: 3 },
+  ]
+  const c = { structure: [] as number[], weights: [] as number[], riskReduction: [] as number[], sharpe: [] as number[], annualReturn: [] as number[],
+    volatility: [] as number[], maxDrawdown: [] as number[], beta: [] as number[], turnover: [] as number[], sharpeFirstHalf: [] as number[], sharpeSecondHalf: [] as number[] }
+  for (let rr = 0; rr < 2; rr++) for (let s = 0; s < 2; s++) for (let w = 0; w < 3; w++) {
+    c.structure.push(s); c.weights.push(w); c.riskReduction.push(rr)
+    c.sharpe.push(1 + 0.1 * w - 0.5 * s + 0.05 * rr)
+    c.annualReturn.push(0.1); c.volatility.push(rr ? 0.08 : 0.16); c.maxDrawdown.push(rr ? -0.12 : -0.3)
+    c.beta.push(s === 0 && w === 2 && rr === 0 ? 0.3 : 0.02); c.turnover.push(20); c.sharpeFirstHalf.push(1); c.sharpeSecondHalf.push(0.5)
+  }
+  return {
+    source: { provider: "test", extractedOn: "2026-12-09", engine: "test" }, units: {}, limits: [],
+    period: { start: "2011-01", end: "2026-11", months: 191, halfSplit: "2019-01" },
+    rules: { spreadBps: 4, hedgeSpreadBps: 1, repoBps: 40, repoAddsEster: true, indexDividendPct: 3.5, betaTolerance: 0.1, drawdownTarget: -0.2,
+      maxWeightPct: 10, longCount: 20, shortCount: 20, convertToEur: false, hedgeHorizonDays: 5, hedgeShrink: 0 },
+    dimensions: { structures, weights, riskReductions: ["aucune", "vol cible 6%"] },
+    candidates: c,
+    selected: { A: 1, B: 7 },
+    walkForward: {
+      A: { sharpe: 0.42, annualReturn: 0.079, maxDrawdown: -0.49, months: 131, start: "2016-01", end: "2026-11", inSampleSharpeSameMonths: 0.88 },
+      B: { sharpe: 0.5, annualReturn: 0.074, maxDrawdown: -0.23, months: 131, start: "2016-01", end: "2026-11", inSampleSharpeSameMonths: 0.81 },
+    },
+  }
+}
+
+test("index des candidats : aller-retour ligne → choix → ligne", () => {
+  const g = tiny()
+  const index = indexGrid(g)
+  for (let row = 0; row < g.candidates.sharpe.length; row++) assert.equal(rowOf(index, choiceOf(g, row)), row)
+  assert.equal(rowOf(index, { structure: 9, weights: 0, riskReduction: 0 }), undefined)
+})
+
+test("structure et jeu de poids retrouvés par leurs valeurs", () => {
+  const g = tiny()
+  assert.equal(structureIndex(g, { volDefinition: "1y", momentumDefinition: "3m", weighting: "equal", minHoldMonths: 3 }), 1)
+  assert.equal(structureIndex(g, { volDefinition: "1y", momentumDefinition: "3m", weighting: "equal", minHoldMonths: 0 }), -1)
+  assert.equal(weightsIndex(g, 15, 40), 1)
+  assert.equal(weightsIndex(g, 20, 40), -1)
+  assert.deepEqual(options(g, "minHoldMonths"), [0, 3])
+  assert.deepEqual(weightBounds(g), { min: 10, max: 50, step: 5 })
+})
+
+test("Sharpe et rendement recalculés pour un autre spread", () => {
+  // Sharpe 1,2 et vol 10 % : rendement moyen en excès 12 %. Turnover 30 × capital : 2 bps de plus coûtent 0,6 point.
+  close(sharpeAtSpread(1.2, 0.1, 30, 4, 6), (0.12 - 0.006) / 0.1, 1e-12)
+  close(sharpeAtSpread(1.2, 0.1, 30, 4, 4), 1.2, 1e-12)
+  close(sharpeAtSpread(1.2, 0.1, 30, 4, 0), (0.12 + 0.012) / 0.1, 1e-12)
+  assert.ok(Number.isNaN(sharpeAtSpread(1, 0, 30, 4, 6)))
+  close(returnAtSpread(0.1, 30, 4, 10), 0.1 - 0.018, 1e-12)
+})
+
+test("tolérance de bêta, bornes incluses", () => {
+  assert.equal(betaOk(0.1, 0.1), true)
+  assert.equal(betaOk(-0.1, 0.1), true)
+  assert.equal(betaOk(0.11, 0.1), false)
+})
+
+test("voisins : même structure et même règle, poids à un pas au plus", () => {
+  const g = tiny()
+  // Ligne 1 (10/40/50 → 15/40/45) : seul voisin à ±5 points = ligne 0 ; 50/40/10 est trop loin.
+  const n = neighbours(g, 1)
+  assert.equal(n.count, 1)
+  close(n.mean, g.candidates.sharpe[0]!, 1e-12)
+  close(n.worst, g.candidates.sharpe[0]!, 1e-12)
+})
+
+test("rang du Sharpe dans le groupe de la même règle", () => {
+  const g = tiny()
+  // Règle 0 : Sharpe 1,0 1,1 1,2 (structure 0) et 0,5 0,6 0,7 (structure 1). La ligne 2 (1,2) est première.
+  assert.deepEqual(rank(g, 2), { rank: 1, total: 6 })
+  assert.deepEqual(rank(g, 3), { rank: 6, total: 6 })
+})
+
+test("carte de chaleur : momentum = le reste, cases hors grille vides", () => {
+  const g = tiny()
+  const h = heatmap(g, 0, 0)
+  assert.deepEqual(h.axis, [10, 15, 20, 25, 30, 35, 40, 45, 50])
+  const cell = h.cells[0]![6]! // faible risque 10, dividende 40
+  assert.equal(cell.momentum, 50)
+  assert.equal(cell.row, 0)
+  close(cell.sharpe!, 1, 1e-12)
+  assert.equal(h.cells[1]![1]!.row, null) // 15/15/70 : pas dans la grille
+  close(h.min, 1, 1e-12)
+  close(h.max, 1.2, 1e-12)
+})
+
+test("règles de choix de A et de B", () => {
+  const g = tiny()
+  // A : la ligne 2 a le meilleur Sharpe mais un bêta de 0,3, hors tolérance → ligne 1.
+  assert.equal(pickA(g), 1)
+  // B : drawdown ≥ −20 % seulement avec la règle 1 ; meilleur Sharpe = ligne 8 (structure 0, poids 2).
+  assert.equal(pickB(g), 8)
+  assert.equal(strategyOf(g, 1), "A")
+  assert.equal(strategyOf(g, 7), "B")
+  assert.equal(strategyOf(g, 0), null)
+})
+
+// Grille réelle exportée du notebook v3 : les règles du front doivent retrouver A et B du notebook.
+test("grille réelle : A et B du notebook retrouvés, paramètres de la fiche", () => {
+  const g = JSON.parse(readFileSync(new URL("../../long_short_stoxx600/resultats/grille_v3.json", import.meta.url), "utf8")) as GridResponse
+  const n = g.candidates.sharpe.length
+  for (const field of Object.keys(g.candidates) as (keyof GridResponse["candidates"])[]) assert.equal(g.candidates[field].length, n, field)
+  assert.equal(n, g.dimensions.structures.length * g.dimensions.weights.length * g.dimensions.riskReductions.length)
+  assert.equal(pickA(g), g.selected.A)
+  assert.equal(pickB(g), g.selected.B)
+  const a = choiceOf(g, g.selected.A), b = choiceOf(g, g.selected.B)
+  assert.deepEqual(g.dimensions.weights[a.weights], { lowRisk: 20, dividendYield: 35, momentum: 45 })
+  assert.equal(g.dimensions.structures[a.structure]!.volDefinition, "bêta")
+  assert.equal(g.dimensions.riskReductions[a.riskReduction], "aucune")
+  assert.equal(b.structure, a.structure)
+  assert.equal(b.weights, a.weights)
+  assert.match(g.dimensions.riskReductions[b.riskReduction]!, /vol cible 6/)
+  // Approximation mensuelle du notebook (section 24) ; la fiche cite le moteur exact (1,20 et 1,23).
+  close(g.candidates.sharpe[g.selected.A]!, 1.172, 0.0005)
+  close(g.candidates.sharpe[g.selected.B]!, 1.209, 0.0005)
+  close(g.walkForward.A.sharpe, 0.42, 0.005)
+  close(g.walkForward.B.sharpe, 0.5, 0.005)
+})

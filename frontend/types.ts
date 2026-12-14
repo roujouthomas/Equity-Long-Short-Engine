@@ -151,3 +151,76 @@ export type UniverseResponse = ApiEnvelope & (
   | { available: false }
   | { available: true; months: string[]; returns: number[] }
 )
+
+// ---------------------------------------------------------------------------
+// Grille des candidats (onglet Paramètres). Route : GET api/grid.
+// Produite par long_short_stoxx600/resultats/export_grille_v3.py (notebook v3, sections 21 à 24).
+// Format en colonnes : la ligne i de chaque tableau de `candidates` décrit le même candidat.
+// Unités : rendements, volatilités et drawdowns en décimal annuel ; Sharpe en excès d’ESTER, annualisé ;
+// turnover en multiple du capital par an ; poids des piliers en %.
+
+export type GridStructure = {
+  /** Mesure du pilier faible risque (ex. « bêta », « 1y »). */
+  volDefinition: string
+  /** Mesure du pilier momentum (ex. « 12-1 & retour 1m »). */
+  momentumDefinition: string
+  /** Pondération dans une jambe : « equal » ou « invvol ». */
+  weighting: string
+  minHoldMonths: number
+}
+
+export type GridWeights = { lowRisk: number; dividendYield: number; momentum: number }
+
+export type GridCandidates = {
+  /** Indices dans dimensions.structures, dimensions.weights et dimensions.riskReductions. */
+  structure: number[]
+  weights: number[]
+  riskReduction: number[]
+  sharpe: number[]
+  annualReturn: number[]
+  volatility: number[]
+  /** Négatif (−0,28 = −28 %). */
+  maxDrawdown: number[]
+  beta: number[]
+  /** Notionnel échangé, achats + ventes, × capital par an. */
+  turnover: number[]
+  /** Sharpe sur les mois avant period.halfSplit, puis à partir de ce mois. */
+  sharpeFirstHalf: number[]
+  sharpeSecondHalf: number[]
+}
+
+export type WalkForward = {
+  /** Sharpe de la procédure qui re-choisit les paramètres chaque année avec le seul passé. */
+  sharpe: number
+  annualReturn: number
+  maxDrawdown: number
+  months: number
+  start: string
+  end: string
+  /** Sharpe du candidat choisi sur tout l’historique, mesuré sur les mêmes mois. */
+  inSampleSharpeSameMonths: number
+}
+
+export type GridResponse = ApiEnvelope & {
+  period: { start: string; end: string; months: number; halfSplit: string }
+  rules: {
+    spreadBps: number
+    hedgeSpreadBps: number
+    repoBps: number
+    repoAddsEster: boolean
+    indexDividendPct: number
+    betaTolerance: number
+    drawdownTarget: number
+    maxWeightPct: number
+    longCount: number
+    shortCount: number
+    convertToEur: boolean
+    hedgeHorizonDays: number
+    hedgeShrink: number
+  }
+  dimensions: { structures: GridStructure[]; weights: GridWeights[]; riskReductions: string[] }
+  candidates: GridCandidates
+  /** Lignes de A et de B dans `candidates`. */
+  selected: Record<StrategyId, number>
+  walkForward: Record<StrategyId, WalkForward>
+}
