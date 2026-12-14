@@ -9,7 +9,7 @@ Deux stratégies (A : Sharpe ; B : Sharpe avec drawdown limité), paramètres fi
 | `resultats/` | `rets_v3.csv` (rendements mensuels de A et B, unités : rendement mensuel en décimal), graphiques et leur script |
 | `docs/` | [`historique.md`](docs/historique.md) : parcours du projet, de la v1 aux stratégies finales, avec sources et questions ouvertes |
 | `tests/` | Tests du moteur et données synthétiques |
-| `data/` | CSV de l'extraction (Yahoo Finance, 9 décembre 2026), compressés en gzip, et leur explication dans `data/README.md` |
+| `data/` | CSV réels d'entrée du moteur (extraction Yahoo Finance du 9 décembre 2026 : `prices_close`, `metrics_quarterly`, `risk_free`, `universe`, `benchmark_monthly`), compressés en gzip, versionnés à la demande du propriétaire ; mode d'emploi dans `data/README.md` |
 
 Résultats en échantillon, après frais : A Sharpe 1,20 ; B Sharpe 1,23. Validation glissante sans regard vers le futur : 0,42 et 0,50. Univers = titres actuels du STOXX 600 (biais du survivant). Détails dans la fiche.
 
@@ -32,7 +32,5 @@ Le notebook versionné n'a pas de sorties enregistrées. Les résultats chiffré
 - **Un seul titre shorté.** Le pire mois de A, −24,2 % en juillet 2025 (`resultats/rets_v3.csv`), vient d'un seul titre shorté selon la fiche (p. 3). Il n'y a ni stop-loss sur les shorts ni coût d'emprunt par titre.
 - **Devise.** Le propriétaire a décidé le 14 décembre 2026 que tous les rendements sont en euros, titre par titre (convertis en EUR, sans couverture).
   - Le notebook versionné est pourtant réglé sur `CONVERT_TO_EUR = False`.
-  - Le fichier de change qu'il lit, `benchmark_monthly.csv`, n'est pas dans le dépôt.
-  - Les taux existent pourtant : `data/stoxx600_extraction/factors_monthly.csv.gz`, colonne `fx_trd_per_eur`, donne la devise de cotation pour 1 EUR, par titre et par mois. Pour les titres de Londres cotés en pence (GBp), la valeur est en GBP pour 1 EUR, pas en pence.
-  - Le backend convertira avec cette colonne et la formule du notebook : rendement en EUR = (1 + r local) × FX(t−1) / FX(t) − 1.
-  - Il faut quand même vérifier que `rets_v3.csv` et les Sharpe 1,20 / 1,23 ont bien été produits avec la conversion. Voir [`docs/historique.md`](docs/historique.md), étape 6.
+  - Le fichier de change qu'il lit, `benchmark_monthly.csv`, est désormais dans le dépôt (`data/stoxx600_extraction/benchmark_monthly.csv.gz`).
+  - Il faut donc vérifier que `rets_v3.csv` et les Sharpe 1,20 / 1,23 ont bien été produits avec la conversion. Voir [`docs/historique.md`](docs/historique.md), étape 6.

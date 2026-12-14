@@ -34,8 +34,9 @@ PROVENANCE = "données Yahoo Finance extraites le 9 décembre 2026, moteur long_
 
 # Variable d'environnement qui pointe vers un dossier de CSV réels au format d'entrée
 # du moteur (prices_close*.csv avec les colonnes STOXX600 et RF_INDEX,
-# metrics_quarterly*.csv, risk_free*.csv). Les CSV de data/stoxx600_extraction/ ne
-# sont pas à ce format : voir le message de saut dans le test des frais.
+# metrics_quarterly*.csv, risk_free*.csv). Les fichiers de data/stoxx600_extraction/
+# sont à ce format, mais compressés en gzip : les décompresser (gunzip -k) et faire
+# pointer cette variable vers leur dossier.
 ENV_DONNEES_MOTEUR = "LS_STOXX600_DONNEES_MOTEUR"
 
 # ---------------------------------------------------------------------------

@@ -154,9 +154,8 @@ def _dossier_donnees_reelles():
 MSG_DONNEES_REELLES = (
     "données réelles au format du moteur absentes : placez prices_close.csv (colonnes STOXX600 et RF_INDEX), "
     "metrics_quarterly.csv et risk_free.csv dans data/local/stoxx600_moteur/ ou indiquez leur dossier dans "
-    f"{ref.ENV_DONNEES_MOTEUR}. Les CSV de long_short_stoxx600/data/stoxx600_extraction/ ne conviennent pas : "
-    "leurs noms et colonnes ne sont pas ceux que lit le notebook (section 2), et leur indice STOXX 600 "
-    "ne reproduit pas la colonne STOXX600 de resultats/rets_v3.csv."
+    f"{ref.ENV_DONNEES_MOTEUR}. Les fichiers de long_short_stoxx600/data/stoxx600_extraction/ sont à ce format "
+    "mais compressés en gzip : les décompresser (gunzip -k) dans ce dossier puis y faire pointer la variable."
 )
 
 
