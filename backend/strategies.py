@@ -1,0 +1,334 @@
+"""Routes A et B de l'API du moteur long/short STOXX 600 (contrat : backend/API.md).
+
+En attendant le module moteur (issue #7), les séries viennent de
+long_short_stoxx600/resultats/rets_v3.csv (moteur quotidien exact, notebook v3 §25)
+et les données de frais qui n'y figurent pas (turnover, couverture) de la fiche PDF.
+Unités : rendements mensuels en décimal ; nom en `Pct` = % ; montants en EUR.
+"""
+import csv
+import gzip
+import json
+import math
+from pathlib import Path
+from urllib.parse import parse_qs
+
+ROOT = Path(__file__).resolve().parents[1]
+PROJECT = ROOT / "long_short_stoxx600"
+RETS = PROJECT / "resultats" / "rets_v3.csv"
+BENCHMARK = PROJECT / "data" / "stoxx600_extraction" / "benchmark_monthly.csv.gz"
+OUTPUT = ROOT / "dist" / "api"
+
+IDS = ("A", "B")
+
+# Scénario de frais de rets_v3.csv (fiche, p. 9) et bornes acceptées (frontend/strategies/api.ts).
+DEFAULTS = {"spread_bps": 4.0, "repo_bps": 40.0, "index_div_pct": 3.5, "capital_eur": 100e6}
+BOUNDS = {"spread_bps": (0.0, 10.0), "repo_bps": (30.0, 100.0), "index_div_pct": (0.0, 6.0)}
+
+# Données absentes de rets_v3.csv, tirées de la fiche (13 décembre 2026).
+FICHE = {
+    "A": {
+        "name": "Stratégie A (Sharpe)",
+        "turnover": 29.4,  # × capital par an, achats + ventes (p. 6)
+        "hedgePct": 0.04,  # spread du future, % du capital par an (p. 5)
+        "walkForwardSharpe": 0.42,  # p. 6-7
+        "volTargetPct": None,
+    },
+    "B": {
+        "name": "Stratégie B (Sharpe + drawdown limité)",
+        "turnover": 13.1,
+        "hedgePct": 0.02,
+        "walkForwardSharpe": 0.50,
+        "volTargetPct": 6,
+    },
+}
+
+# Paramètres communs à A et B (fiche, p. 2-4 ; backend/API.md, clé de candidat).
+PARAMS = {
+    "pillarWeights": {"lowRisk": 20, "dividendYield": 35, "momentum": 45},
+    "longCount": 20,
+    "shortCount": 20,
+    "weighting": "inverse de la volatilité",
+    "maxWeightPct": 10,
+    "rebalancing": "mensuel",
+    "hedge": "future sur l'indice",
+}
+KEYS = {
+    "A": "beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.none",
+    "B": "beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.vt6",
+}
+
+SOURCE = {
+    "provider": "Yahoo Finance",
+    "extractedOn": "2026-12-09",
+    "engine": "long_short_engine_v3.ipynb, §25 (moteur quotidien exact) : resultats/rets_v3.csv",
+}
+UNITS = {
+    "returns": "rendement mensuel en décimal",
+    "costs": "% du capital par an",
+    "amounts": "EUR par an",
+    "turnover": "× capital par an (achats + ventes)",
+}
+LIMITS = [
+    "Sharpe en échantillon optimiste : paramètres choisis parmi 9 576 candidats sur l'historique qui les évalue. "
+    "En validation glissante, 0,42 (A) et 0,50 (B) (fiche, p. 6-7).",
+    "Univers = composition actuelle du STOXX 600 (biais du survivant).",
+    "Le pire mois de A (−24,2 %, juillet 2025) vient d'un seul titre shorté ; ni stop-loss ni coût d'emprunt par titre.",
+    "STOXX 600 en indice de prix ; stoxx600Tr approche les dividendes réinvestis par un ETF.",
+    "Frais recalculés sans le moteur : spread réparti au prorata de l'exposition mensuelle, "
+    "turnover et couverture repris de la fiche ; le dividende de l'indice reste à 3,5 %/an.",
+]
+
+
+class ApiError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def _float(value, name):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"Valeur non numérique pour {name} : {value!r}.") from None
+    if not math.isfinite(number):
+        raise ValueError(f"Valeur non finie pour {name}.")
+    return number
+
+
+def load_strategies(rets_path=RETS, benchmark_path=BENCHMARK):
+    """Lit rets_v3.csv et le STOXX 600 dividendes réinvestis (ETF) de benchmark_monthly.csv.gz."""
+    with rets_path.open(encoding="utf-8-sig", newline="") as file:
+        rows = list(csv.DictReader(file, strict=True))
+    required = {"date", "A", "B", "STOXX600", "RF", "B_f"}
+    if not rows or not required.issubset(rows[0]):
+        raise ValueError(f"{rets_path.name} ne contient pas les colonnes {sorted(required)}.")
+    months = [row["date"] for row in rows]
+    if months != sorted(set(months)):
+        raise ValueError(f"Mois en double ou non triés dans {rets_path.name}.")
+    column = lambda name: [_float(row[name], f"{name} ({row['date']})") for row in rows]
+
+    with gzip.open(benchmark_path, "rt", encoding="utf-8", newline="") as file:
+        levels = {row["date"][:7]: _float(row["stoxx600_tr_etf"], "stoxx600_tr_etf") for row in csv.DictReader(file)}
+    previous = {month: _previous_month(month) for month in months}
+    missing = [m for m in months if m not in levels or previous[m] not in levels]
+    if missing:
+        raise ValueError(f"stoxx600_tr_etf manque pour {missing[:3]} dans {benchmark_path.name}.")
+
+    exposure_b = column("B_f")
+    return {
+        "months": months,
+        "returns": {"A": column("A"), "B": column("B")},
+        # Exposition des jambes en multiple du capital : 1 pour A, facteur de vol cible pour B.
+        "exposure": {"A": [1.0] * len(months), "B": exposure_b},
+        "stoxx600": column("STOXX600"),
+        "stoxx600Tr": [levels[m] / levels[previous[m]] - 1 for m in months],
+        "riskFree": column("RF"),
+    }
+
+
+def _previous_month(month):
+    year, m = map(int, month.split("-"))
+    return f"{year - 1}-12" if m == 1 else f"{year}-{m - 1:02d}"
+
+
+# --- Statistiques (mêmes formules que frontend/strategies/calc.ts) -----------
+
+def _mean(values):
+    return sum(values) / len(values)
+
+
+def _variance(values):
+    mean = _mean(values)
+    return sum((v - mean) ** 2 for v in values) / (len(values) - 1)
+
+
+def sharpe(returns, risk_free):
+    excess = [r - f for r, f in zip(returns, risk_free)]
+    return _mean(excess) * 12 / (math.sqrt(_variance(excess)) * math.sqrt(12))
+
+
+def annual_return(returns):
+    return math.prod(1 + r for r in returns) ** (12 / len(returns)) - 1
+
+
+def max_drawdown(returns):
+    value, peak, worst = 1.0, 1.0, 0.0
+    for r in returns:
+        value *= 1 + r
+        peak = max(peak, value)
+        worst = min(worst, value / peak - 1)
+    return worst
+
+
+def beta(returns, market, risk_free):
+    y = [r - f for r, f in zip(returns, risk_free)]
+    x = [m - f for m, f in zip(market, risk_free)]
+    mx, my = _mean(x), _mean(y)
+    cov = sum((a - mx) * (b - my) for a, b in zip(x, y)) / (len(x) - 1)
+    return cov / _variance(x)
+
+
+# --- Frais -------------------------------------------------------------------
+
+def cost_params(query):
+    """Paramètres de frais d'une requête, avec valeurs par défaut et bornes. ApiError 400 si invalide."""
+    values = parse_qs(query, keep_blank_values=True)
+    params = {}
+    for name, default in DEFAULTS.items():
+        raw = values.get(name, [None])[-1]
+        try:
+            params[name] = default if raw in (None, "") else _float(raw, name)
+        except ValueError as error:
+            raise ApiError(400, str(error)) from None
+        if name in BOUNDS:
+            low, high = BOUNDS[name]
+            if not low <= params[name] <= high:
+                raise ApiError(400, f"{name} doit être compris entre {low:g} et {high:g}.")
+    if params["capital_eur"] <= 0:
+        raise ApiError(400, "capital_eur doit être strictement positif.")
+    if abs(params["index_div_pct"] - DEFAULTS["index_div_pct"]) > 1e-9:
+        raise ApiError(400, "Le dividende de l'indice ne peut être changé qu'avec le moteur (issue #7) : "
+                            "rets_v3.csv ne contient pas le notionnel de couverture. Valeur actuelle : 3,5 %/an.")
+    return params
+
+
+def costs(data, strategy_id, params):
+    """Frais par poste (% du capital par an) et série nette recalculée.
+
+    Spread = turnover × spread ; repo, part fixe = repo × exposition moyenne ;
+    repo, part ESTER = moyenne(ESTER × exposition) ; couverture = fiche.
+    La série nette part de rets_v3.csv (scénario 4 bps / 40 bps) et retire chaque mois l'écart de frais :
+    l'écart de spread au prorata de l'exposition du mois, l'écart de repo × exposition du mois.
+    """
+    fiche = FICHE[strategy_id]
+    exposure = data["exposure"][strategy_id]
+    mean_exposure = _mean(exposure)
+    spread, repo = params["spread_bps"], params["repo_bps"]
+
+    lines = {
+        "spread": fiche["turnover"] * spread / 100,
+        "repoMargin": repo / 100 * mean_exposure,
+        "repoEster": _mean([rf * e for rf, e in zip(data["riskFree"], exposure)]) * 12 * 100,
+        "hedge": fiche["hedgePct"],
+    }
+    lines["total"] = sum(lines.values())
+
+    d_spread = (spread - DEFAULTS["spread_bps"]) / 1e4 * fiche["turnover"] / 12
+    d_repo = (repo - DEFAULTS["repo_bps"]) / 1e4 / 12
+    net = [
+        r - d_spread * e / mean_exposure - d_repo * e
+        for r, e in zip(data["returns"][strategy_id], exposure)
+    ]
+    capital = params["capital_eur"]
+    return {
+        **_envelope(),
+        "strategy": strategy_id,
+        "params": {
+            "spreadBps": spread,
+            "repoBps": repo,
+            "indexDivPct": params["index_div_pct"],
+            "capitalEur": capital,
+        },
+        "costs": {name: {"pctPerYear": pct, "eurPerYear": pct / 100 * capital} for name, pct in lines.items()},
+        "turnover": fiche["turnover"],
+        "sharpe": sharpe(net, data["riskFree"]),
+        "annualReturn": annual_return(net),
+        "months": data["months"],
+        "netReturns": net,
+    }
+
+
+# --- Réponses ----------------------------------------------------------------
+
+def _envelope():
+    return {"source": SOURCE, "units": UNITS, "limits": LIMITS}
+
+
+def strategies_response(data):
+    summaries = []
+    for strategy_id in IDS:
+        returns, fiche = data["returns"][strategy_id], FICHE[strategy_id]
+        default_costs = costs(data, strategy_id, DEFAULTS)
+        summaries.append({
+            "id": strategy_id,
+            "key": KEYS[strategy_id],
+            "name": fiche["name"],
+            "params": {**PARAMS, "volTargetPct": fiche["volTargetPct"]},
+            "stats": {
+                "sharpe": sharpe(returns, data["riskFree"]),
+                "annualReturn": annual_return(returns),
+                "volatility": math.sqrt(_variance(returns)) * math.sqrt(12),
+                "maxDrawdown": max_drawdown(returns),
+                "beta": beta(returns, data["stoxx600"], data["riskFree"]),
+                "turnover": fiche["turnover"],
+                "totalCostPct": default_costs["costs"]["total"]["pctPerYear"],
+                "walkForwardSharpe": fiche["walkForwardSharpe"],
+            },
+        })
+    return {**_envelope(), "strategies": summaries}
+
+
+def series_response(data, strategy_id):
+    return {
+        **_envelope(),
+        "strategy": strategy_id,
+        "engine": "daily-exact",
+        "months": data["months"],
+        "returns": data["returns"][strategy_id],
+        "stoxx600": data["stoxx600"],
+        "stoxx600Tr": data["stoxx600Tr"],
+        "riskFree": data["riskFree"],
+    }
+
+
+def universe_response():
+    return {**_envelope(), "available": False}
+
+
+def handle(data, path, query=""):
+    """Route une requête GET de l'API du moteur. Renvoie (statut, corps) ; corps = {"error": …} si statut ≠ 200."""
+    try:
+        return 200, _route(data, path.rstrip("/"), query)
+    except ApiError as error:
+        return error.status, {"error": str(error)}
+
+
+def _route(data, path, query):
+    if path == "/api/strategies":
+        return strategies_response(data)
+    if path == "/api/universe":
+        return universe_response()
+    if path == "/api/grid":
+        raise ApiError(404, "Grille pas encore disponible : elle arrive avec le module moteur (issue #7).")
+    parts = path.split("/")
+    if len(parts) == 5 and parts[:3] == ["", "api", "strategies"]:
+        ref, resource = parts[3], parts[4]
+        if ref not in IDS:
+            raise ApiError(404, f"Stratégie inconnue : {ref}. Seules A et B sont disponibles avant le module moteur (issue #7).")
+        if resource == "series":
+            return series_response(data, ref)
+        if resource == "costs":
+            return costs(data, ref, cost_params(query))
+        if resource == "positions":
+            raise ApiError(404, "Positions pas encore disponibles : elles arrivent avec le module moteur (issue #7).")
+    raise ApiError(404, "Ressource introuvable")
+
+
+def encode(body):
+    return json.dumps(body, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def export_strategies(data, folder=OUTPUT):
+    """JSON statiques de la démo publiée (prerecorded), lus par frontend/strategies/api.ts."""
+    files = {
+        "strategies.json": strategies_response(data),
+        "universe.json": universe_response(),
+    }
+    for strategy_id in IDS:
+        files[f"strategies/{strategy_id}/series.json"] = series_response(data, strategy_id)
+        files[f"strategies/{strategy_id}/costs.json"] = costs(data, strategy_id, DEFAULTS)
+    for name, body in files.items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(encode({**body, "prerecorded": True}))
+    return sorted(files)

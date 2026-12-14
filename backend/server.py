@@ -1,33 +1,43 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
+from . import strategies as engine_api
 from .workshop import encode_snapshot
 
 ROUTE = "/api/workshop.json"
 
 
-def create_api_server(snapshot, port):
+def create_api_server(snapshot, port, strategies=None):
+    """Sert workshop.json et l'API du moteur (backend/API.md). `strategies` : données de load_strategies()."""
     payload = encode_snapshot(snapshot)
+    data = strategies if strategies is not None else engine_api.load_strategies()
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            self.serve_snapshot()
+            self.serve()
 
         def do_HEAD(self):
-            self.serve_snapshot()
+            self.serve()
 
         def do_POST(self):
-            self.serve_snapshot()
+            self.serve()
 
         do_PUT = do_PATCH = do_DELETE = do_OPTIONS = do_POST
 
-        def serve_snapshot(self):
-            if urlsplit(self.path).path != ROUTE:
-                self.reply(404, b'{"error":"Ressource introuvable"}')
-            elif self.command in ("GET", "HEAD"):
-                self.reply(200, payload)
+        def serve(self):
+            url = urlsplit(self.path)
+            if url.path == ROUTE:
+                status, body = 200, payload
+            elif url.path.startswith("/api/"):
+                status, body = engine_api.handle(data, url.path, url.query)
+                body = engine_api.encode(body)
             else:
+                self.reply(404, b'{"error":"Ressource introuvable"}')
+                return
+            if status == 200 and self.command not in ("GET", "HEAD"):
                 self.reply(405, b"", allow="GET, HEAD")
+            else:
+                self.reply(status, body)
 
         def reply(self, status, body, allow=None):
             self.send_response(status)
