@@ -61,6 +61,17 @@ Le formulaire du PM ne propose que des valeurs de la grille : poids de 10 % à 5
 
 Bornes des frais : `spread_bps` de 0 à 10, `repo_bps` de 30 à 100, `index_div_pct` de 0 à 6, `capital_eur` > 0. Hors bornes : `400`.
 
+## État actuel
+
+En attendant le module moteur (#7), [`strategies.py`](strategies.py) sert A et B à partir de `long_short_stoxx600/resultats/rets_v3.csv` (moteur quotidien exact) et de la fiche (turnover, spread du future, Sharpe en validation glissante). Tests : `test/test_strategies_api.py`.
+
+| Route | État |
+| --- | --- |
+| `/api/strategies`, `/api/strategies/{A,B}/series`, `/api/universe` (`available: false`) | servies |
+| `/api/strategies/{A,B}/costs` | servie. Spread = turnover × spread, réparti au prorata de l'exposition mensuelle (`B_f`) ; repo × exposition du mois. Retrouve les sensibilités de la fiche (p. 6). `index_div_pct` ≠ 3,5 renvoie `400` : il faut le notionnel de couverture du moteur. |
+| `/api/strategies/{A,B}/positions`, `/api/grid`, clé de candidat | `404` jusqu'au module moteur |
+| `attribution` dans `series` | absente jusqu'au module moteur |
+
 ## Points à respecter
 
 - **Moteur.** A et B sont calculés avec le moteur quotidien exact (`engine: "daily-exact"`). Les autres candidats le sont en approximation mensuelle (`"monthly-approx"`), comme dans le notebook (§23). Le front affiche le moteur utilisé.
