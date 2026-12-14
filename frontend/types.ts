@@ -68,11 +68,20 @@ export type WorkshopSnapshot = {
 }
 
 // ---------------------------------------------------------------------------
-// API du moteur de stratégie (onglet Stratégies). Contrat de la tâche, à aligner sur
-// backend/README.md de la branche agent-backend/moteur-api. Champs en camelCase.
-// Unités : rendements mensuels en décimal ; frais en % du capital par an ; montants en EUR.
+// API du moteur long/short STOXX 600. Contrat détaillé (routes, exemples, erreurs) : backend/API.md.
+// Champs en camelCase. Règle d’unités : un nom finissant par `Pct` est en % (20 = 20 %) ;
+// sans suffixe, un rendement, un poids ou une contribution est en décimal (0,01 = 1 %).
+// Montants en EUR. Mois au format AAAA-MM. Rendements en euros, titre par titre.
 
 export type StrategyId = "A" | "B"
+
+/**
+ * Clé d’un candidat de la grille, par exemple `vol1y_beta1y.mom12_1_rev1m.ivol.h3.w20-35-45.none`
+ * (définition faible risque . momentum . pondération . détention . poids des piliers en % . règle de risque).
+ * Les routes par stratégie acceptent "A", "B" ou une clé de candidat.
+ */
+export type CandidateKey = string
+export type StrategyRef = StrategyId | CandidateKey
 
 export type ApiSource = { provider: string; extractedOn: string; engine: string }
 
@@ -112,12 +121,46 @@ export type StrategyStats = {
   walkForwardSharpe?: number
 }
 
-export type StrategySummary = { id: StrategyId; name: string; params: StrategyParams; stats: StrategyStats }
+export type StrategySummary = {
+  id: StrategyId
+  /** Clé du candidat de la grille qui correspond à A ou B. */
+  key: CandidateKey
+  name: string
+  params: StrategyParams
+  stats: StrategyStats
+}
 
 export type StrategiesResponse = ApiEnvelope & { strategies: StrategySummary[] }
 
+/** Moteur qui a produit les chiffres : quotidien exact (A, B) ou approximation mensuelle (autres candidats). */
+export type EngineKind = "daily-exact" | "monthly-approx"
+
+/**
+ * Décomposition du rendement mensuel net, en décimal du capital.
+ * Pour chaque mois : long + short + hedge + riskFree − repo − costs = returns (à 1e-9 près).
+ */
+export type Attribution = {
+  /** P&L de la jambe longue. */
+  long: number[]
+  /** P&L de la jambe short (dividendes payés compris). */
+  short: number[]
+  /** P&L du future de couverture du bêta. */
+  hedge: number[]
+  /** Rémunération du capital au taux sans risque. */
+  riskFree: number[]
+  /** Coût du repo sur le notionnel short (positif = coût). */
+  repo: number[]
+  /** Spread des titres et du future (positif = coût). */
+  costs: number[]
+}
+
 export type SeriesResponse = ApiEnvelope & {
-  strategy: StrategyId
+  strategy: StrategyRef
+  engine?: EngineKind
+  /** Décomposition du rendement, pour la vue portefeuille. */
+  attribution?: Attribution
+  /** STOXX 600 dividendes réinvestis, approché par un ETF (`stoxx600_tr_etf`), rendements mensuels en décimal. */
+  stoxx600Tr?: number[]
   /** AAAA-MM. */
   months: string[]
   /** Rendements mensuels nets de frais, en décimal. */
@@ -135,7 +178,7 @@ export type SeriesResponse = ApiEnvelope & {
 export type CostLine = { pctPerYear: number; eurPerYear: number }
 
 export type CostsResponse = ApiEnvelope & {
-  strategy: StrategyId
+  strategy: StrategyRef
   params: { spreadBps: number; repoBps: number; indexDivPct: number; capitalEur: number }
   costs: { spread: CostLine; repoMargin: CostLine; repoEster: CostLine; hedge: CostLine; total: CostLine }
   /** Turnover des jambes, multiple du capital par an (achats + ventes). */
@@ -151,3 +194,107 @@ export type UniverseResponse = ApiEnvelope & (
   | { available: false }
   | { available: true; months: string[]; returns: number[] }
 )
+
+// --- Grille d’optimisation : GET /api/grid -----------------------------------
+
+export type Option = { id: string; label: string }
+
+export type RiskRule = "none" | "vt6" | "vt8" | "vt10" | "dd"
+
+/**
+ * Tous les candidats, en colonnes (une valeur par candidat, même ordre dans chaque tableau).
+ * Statistiques en approximation mensuelle, nettes des frais du scénario par défaut, sur tout l’historique.
+ */
+export type GridColumns = {
+  key: CandidateKey[]
+  lowRisk: string[]
+  momentum: string[]
+  weighting: string[]
+  holdMonths: number[]
+  riskRule: RiskRule[]
+  /** Poids faible risque / dividende / momentum, en %. */
+  pillarWeightsPct: [number, number, number][]
+  sharpe: number[]
+  annualReturn: number[]
+  volatility: number[]
+  maxDrawdown: number[]
+  beta: number[]
+  turnover: number[]
+  totalCostPct: number[]
+}
+
+export type GridResponse = ApiEnvelope & {
+  engine: "monthly-approx"
+  count: number
+  /** Valeurs possibles de chaque paramètre, pour construire le formulaire. */
+  dimensions: {
+    lowRisk: Option[]
+    momentum: Option[]
+    weighting: Option[]
+    holdMonths: number[]
+    riskRule: Option[]
+    /** Bornes et pas des poids de piliers, en %. */
+    pillarWeightsPct: { min: number; max: number; step: number }
+  }
+  candidates: GridColumns
+  /** Candidats retenus pour A et B. */
+  selected: Record<StrategyId, CandidateKey>
+  /**
+   * Sharpe en validation glissante de la *procédure de choix* (pas d’un candidat isolé).
+   * À afficher à côté du Sharpe en échantillon de tout candidat choisi dans la grille.
+   */
+  walkForwardSharpe: Record<StrategyId, number>
+  /** Meilleur Sharpe pour chaque niveau de drawdown toléré. */
+  frontier: { maxDrawdown: number; sharpe: number; key: CandidateKey }[]
+}
+
+// --- Positions : GET /api/strategies/{ref}/positions[?month=AAAA-MM] --------
+
+export type PositionsIndexResponse = ApiEnvelope & {
+  strategy: StrategyRef
+  /** Mois de détention disponibles. */
+  months: string[]
+}
+
+export type Holding = {
+  ticker: string
+  name: string
+  sector: string
+  country: string
+  /** Devise de cotation. */
+  currency: string
+  side: "long" | "short"
+  /** Poids au rebalancement, en % du capital, toujours positif (le sens est dans `side`). */
+  weightPct: number
+  /** Score total (z-score) et score de chaque pilier. */
+  score: number
+  pillarScores: { lowRisk: number; dividendYield: number; momentum: number }
+  /** Rendement du titre sur le mois de détention, en EUR, décimal. */
+  returnEur: number
+  /** Contribution au rendement du portefeuille, décimal du capital (négative si un short monte). */
+  contribution: number
+  /** Mois consécutifs dans la jambe, mois courant compris. */
+  monthsHeld: number
+}
+
+export type PositionsResponse = ApiEnvelope & {
+  strategy: StrategyRef
+  /** Mois de détention : positions fixées au rebalancement de fin du mois précédent. */
+  month: string
+  rebalanceDate: string
+  holdings: Holding[]
+  /** Titres entrés et sortis par rapport au mois précédent. */
+  entered: { ticker: string; side: "long" | "short" }[]
+  exited: { ticker: string; side: "long" | "short" }[]
+  hedge: {
+    /** Bêta du portefeuille avant couverture et coefficient κ appliqué. */
+    beta: number
+    kappa: number
+    /** Notionnel du future vendu, en % du capital. */
+    notionalPct: number
+  }
+  summary: { longPct: number; shortPct: number; grossPct: number; netPct: number; count: number }
+}
+
+/** Corps des réponses en erreur (400 paramètre invalide, 404 route ou ressource inconnue). */
+export type ApiError = { error: string }

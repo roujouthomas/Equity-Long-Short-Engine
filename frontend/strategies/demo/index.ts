@@ -40,6 +40,7 @@ export function demoStrategies(): StrategiesResponse {
     ...envelope,
     strategies: (["A", "B"] as const).map((id) => ({
       id,
+      key: `beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.${id === "A" ? "none" : "vt6"}`,
       name: id === "A" ? "Stratégie A (Sharpe)" : "Stratégie B (Sharpe + drawdown limité)",
       params: { ...common, volTargetPct: id === "B" ? 6 : null },
       stats: {
