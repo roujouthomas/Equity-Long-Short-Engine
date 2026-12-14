@@ -63,21 +63,34 @@ Bornes des frais : `spread_bps` de 0 à 10, `repo_bps` de 30 à 100, `index_div_
 
 ## État actuel
 
-En attendant le module moteur (#7), [`strategies.py`](strategies.py) sert A et B à partir de `long_short_stoxx600/resultats/rets_v3.csv` (moteur quotidien exact) et de la fiche (turnover, spread du future, Sharpe en validation glissante). Tests : `test/test_strategies_api.py`.
+Le module moteur existe : [`long_short_stoxx600/engine/`](../long_short_stoxx600/engine/) (issue #7). Il donne les mêmes colonnes mensuelles que le notebook, au bit près, et retrouve la fiche (tests : `test/test_long_short_engine.py`). Il n'est pas encore branché sur l'API : il exige numpy et pandas, et la décision sur ces dépendances et sur les JSON pré-calculés est en cours (issue #15).
+
+En attendant, [`strategies.py`](strategies.py) sert A et B à partir de `long_short_stoxx600/resultats/rets_v3.csv` (moteur quotidien exact) et de la fiche (turnover, spread du future, Sharpe en validation glissante). Tests : `test/test_strategies_api.py`.
 
 | Route | État |
 | --- | --- |
 | `/api/strategies`, `/api/strategies/{A,B}/series`, `/api/universe` (`available: false`) | servies |
 | `/api/strategies/{A,B}/costs` | servie. Spread = turnover × spread, réparti au prorata de l'exposition mensuelle (`B_f`) ; repo × exposition du mois. Retrouve les sensibilités de la fiche (p. 6). `index_div_pct` ≠ 3,5 renvoie `400` : il faut le notionnel de couverture du moteur. |
-| `/api/strategies/{A,B}/positions`, `/api/grid`, clé de candidat | `404` jusqu'au module moteur |
+| `/api/strategies/{A,B}/positions`, `/api/grid`, clé de candidat | `404`. Le module calcule déjà les poids, les contributions par titre et la couverture ; `/api/grid` attend la décision sur le format (issue #16). |
 | `attribution` dans `series` | absente jusqu'au module moteur |
+
+## Hypothèses du moteur
+
+Notebook v3, §1 et §21 ; module `long_short_stoxx600/engine/config.py`.
+
+- **Short** : ESTER + 40 bps par an sur le notionnel short. Le produit de la vente n'est pas rémunéré.
+- **Spread** : 4 bps par unité de notionnel échangé (achat ou vente, long ou short, rognages au plafond compris).
+- **Couverture** : future sur le STOXX 600, 1 bp par unité de notionnel de couverture échangé. P&L = −bêta × (rendement de l'indice de référence + dividende de l'indice − ESTER). Le dividende de l'indice est une **hypothèse** de 3,5 %/an. Le bêta est mesuré sur 252 jours. Sur ces données, le notebook retient des rendements à 5 jours, sans ramenage vers 1. Il est ensuite multiplié chaque mois par κ, estimé avec le seul passé.
+- **Devise** : par défaut, en devise locale. C'est ce qui reproduit la fiche et `rets_v3.csv`. Option : conversion de chaque titre en euros, sans couverture de change. Décision en cours (issue #17).
+- **Indice de référence** : pour le bêta et la couverture, le notebook utilise `ret_stoxx600`, c'est-à-dire l'ETF dividendes réinvestis, et non l'indice de prix. Les 3,5 % de dividende s'y ajoutent quand même (issue #18).
+- **Dividendes des titres** : carry de `div_yield / 12` par mois, car le cours de clôture de Yahoo n'est pas ajusté des dividendes.
 
 ## Points à respecter
 
 - **Moteur.** A et B sont calculés avec le moteur quotidien exact (`engine: "daily-exact"`). Les autres candidats le sont en approximation mensuelle (`"monthly-approx"`), comme dans le notebook (§23). Le front affiche le moteur utilisé.
 - **Validation glissante.** `walkForwardSharpe` mesure la procédure de choix, pas un candidat isolé. Le front l'affiche à côté du Sharpe en échantillon de tout candidat choisi dans la grille : choisir dans 9 576 candidats sur le même historique surestime le Sharpe.
-- **Attribution.** Pour chaque mois, `long + short + hedge + riskFree − repo − costs = returns` à 1e-9 près (colonnes `long_pnl`, `short_pnl`, `hedge`, `rf`, `repo`, `tc + hedge_tc` de `fin_engine`, notebook v3 §22). Un test du backend le vérifie.
-- **Benchmark.** `stoxx600` est l'indice de prix. `stoxx600Tr` approche l'indice dividendes réinvestis par un ETF (`stoxx600_tr_etf` de `benchmark_monthly.csv.gz`). Le front dit lequel il utilise.
+- **Attribution.** Pour chaque mois, `long + short + hedge + riskFree − repo − costs = returns` à 1e-9 près. Colonnes du module moteur : `long_pnl`, `short_pnl`, `hedge`, `rf_pnl`, `repo`, et `tc_rebal + trim_cost + hedge_tc`. `riskFree` est le taux sans risque crédité jour par jour sur la valeur du portefeuille (`rf_pnl`), et non le taux du mois (`rf`). Le spread des rognages au plafond est rapporté au capital de début de mois (`trim_cost`). Avec les colonnes `rf` et `tc` du notebook (§22), l'écart atteint 2,7e-4 par mois. Le test `test/test_long_short_engine.py` vérifie l'identité.
+- **Benchmark.** `stoxx600` est l'indice de prix. `stoxx600Tr` approche l'indice dividendes réinvestis par un ETF (`stoxx600_tr_etf` de `benchmark_monthly.csv.gz`). Le front dit lequel il utilise. Attention : aujourd'hui, `stoxx600` reprend la colonne `STOXX600` de `rets_v3.csv`, qui est en fait l'ETF dividendes réinvestis (issue #18).
 - **Positions.** Le mois `AAAA-MM` est le mois de détention : les lignes sont fixées au rebalancement de la fin du mois précédent (`rebalanceDate`).
 - **Démo publiée.** Le build écrit en JSON statique `/api/strategies`, `/api/grid` et, pour A et B seulement, `series`, `costs` (scénario par défaut) et toutes les `positions`. Un autre candidat demande le backend local. Le front l'indique (`prerecorded`).
 - **Profil client et rapport** (issue #11). Pas de route dédiée : le front assemble le rapport à partir des routes ci-dessus.
