@@ -231,8 +231,8 @@ Autres résultats de la validation glissante (fiche, p. 7) :
 **Point de vigilance : la convention des chiffres de référence n'est pas prouvée.**
 - Le notebook v3 versionné est réglé sur `CONVERT_TO_EUR = False`, c'est-à-dire en devise locale (notebook v3, §1 et « Hypothèses et limites »). Le `data/README.md` indique aussi des prix en devise locale.
 - La conversion du notebook (§6, cellule 12) utilise des taux de change mensuels lus dans `benchmark_monthly.csv` (§2).
-- Ce fichier est absent de `data/stoxx600_extraction/`. `benchmark_daily.csv.gz` n'a pas de colonne de change : ses colonnes sont `date, stoxx600, stoxx600_ret, rf_rate_pct, rf_source, rf_ret, rf_index`. Seul `quality_report.txt` cite une variable de change (`fx_trd_per_eur`).
-- On ne peut donc pas prouver, avec les fichiers du dépôt, que les chiffres de référence ont été produits avec la conversion en euros. Cela concerne le Sharpe de 1,20 pour A et de 1,23 pour B, `resultats/rets_v3.csv` et la fiche.
+- Ce fichier est maintenant versionné dans `data/stoxx600_extraction/benchmark_monthly.csv.gz`, avec les taux de change EUR/devise (`EURGBP`, `EURCHF`, …).
+- On ne peut pas encore prouver, sans relancer le notebook, que les chiffres de référence ont été produits avec la conversion en euros. Cela concerne le Sharpe de 1,20 pour A et de 1,23 pour B, `resultats/rets_v3.csv` et la fiche.
 - À faire : relancer le notebook v3 avec `CONVERT_TO_EUR = True` et le fichier de change, puis comparer à `rets_v3.csv`.
 
 ## Questions ouvertes
@@ -247,5 +247,5 @@ Autres résultats de la validation glissante (fiche, p. 7) :
 8. Dans sa version d'origine, le moteur v1 appliquait-il déjà le repo ESTER + 40 bps ?
 9. Origine des valeurs « demandées » de repo (ESTER + 40 bps) et de spread (4 bps) : la fiche ne dit pas par qui (fiche, p. 9).
 10. Sharpe en validation glissante (0,42 / 0,50) et attribution du pire mois de A à Abivax : présents dans la fiche, à confirmer en relançant le notebook v3 (§24, §25).
-11. Devises : tranché par le propriétaire le 14 décembre 2026, rendements en euros titre par titre (voir l'étape 6). Il reste à vérifier que `rets_v3.csv` et les Sharpe 1,20 / 1,23 ont bien été produits avec `CONVERT_TO_EUR = True`. Le notebook versionné est réglé sur `False`, et le fichier de change `benchmark_monthly.csv` n'est pas dans le dépôt.
+11. Devises : tranché par le propriétaire le 14 décembre 2026, rendements en euros titre par titre (voir l'étape 6). Il reste à vérifier que `rets_v3.csv` et les Sharpe 1,20 / 1,23 ont bien été produits avec `CONVERT_TO_EUR = True`. Le notebook versionné est réglé sur `False` ; le fichier de change `benchmark_monthly.csv` est maintenant dans `data/stoxx600_extraction/`.
 12. Source possible d'une composition historique du STOXX 600 pour corriger le biais du survivant.
