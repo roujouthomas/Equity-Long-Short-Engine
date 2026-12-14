@@ -5,6 +5,7 @@ Deux stratégies (A : Sharpe ; B : Sharpe avec drawdown limité), paramètres fi
 | Dossier | Contenu |
 | --- | --- |
 | `notebooks/` | `stoxx600_extraction_v4.ipynb` (extraction des données) et `long_short_engine_v3.ipynb` (moteur, sections 21 à 29) |
+| `engine/` | Module Python du moteur (sections 21 à 26 du notebook), sans état global, testé contre la fiche et le notebook (`test/test_long_short_engine.py`) ; exige numpy et pandas (issue #15) |
 | `fiche/` | PDF des fiches descriptives de A et B (frais, robustesse, hypothèses) |
 | `resultats/` | `rets_v3.csv` (rendements mensuels de A et B, unités : rendement mensuel en décimal), graphiques et leur script |
 | `docs/` | [`historique.md`](docs/historique.md) : parcours du projet, de la v1 aux stratégies finales, avec sources et questions ouvertes |
@@ -12,6 +13,18 @@ Deux stratégies (A : Sharpe ; B : Sharpe avec drawdown limité), paramètres fi
 | `data/` | CSV réels d'entrée du moteur (extraction Yahoo Finance du 9 décembre 2026 : `prices_close`, `metrics_quarterly`, `risk_free`, `universe`, `benchmark_monthly`), compressés en gzip, versionnés à la demande du propriétaire ; mode d'emploi dans `data/README.md` |
 
 Résultats en échantillon, après frais : A Sharpe 1,20 ; B Sharpe 1,23. Validation glissante sans regard vers le futur : 0,42 et 0,50. Univers = titres actuels du STOXX 600 (biais du survivant). Détails dans la fiche.
+
+## Module moteur
+
+```python
+from long_short_stoxx600.engine import load_engine, run, summary, A, B
+eng = load_engine()           # lit data/stoxx600_extraction/*.csv.gz, environ 1 s
+res = run(eng, A)             # moteur quotidien exact, frais par défaut (spread 4 bps, repo ESTER + 40 bps)
+res.monthly["ret_total"]      # rendements mensuels nets, en décimal
+summary(eng, B)["costsPct"]   # frais par poste, en % du capital par an
+```
+
+Sur les données versionnées, le module donne les mêmes colonnes mensuelles que le notebook, au bit près. Il retrouve la fiche : Sharpe 1,201 (A) et 1,231 (B), frais 2,23 % et 0,98 %/an, turnover 29,4 et 13,1 × le capital. Par défaut, il calcule en devise locale, comme le notebook versionné. `EngineConfig(convert_to_eur=True)` convertit chaque titre en euros sans couverture : le Sharpe passe alors à 1,11 (A) et 1,12 (B) (issue #17). Hypothèses : `engine/config.py` et `backend/API.md`.
 
 ## Parcours
 
@@ -28,9 +41,10 @@ Le notebook versionné n'a pas de sorties enregistrées. Les résultats chiffré
 ## Limites
 
 - **Chiffres en échantillon optimistes.** Les paramètres ont été choisis parmi 9 576 candidats sur l'historique qui les évalue. En validation glissante, le Sharpe tombe à 0,42 (A) et 0,50 (B), d'après la fiche, p. 7. Ces valeurs sont à reconfirmer en relançant le notebook.
-- **Biais du survivant.** L'univers est la composition actuelle du STOXX 600. Un portefeuille équipondéré de cet univers rend 14,5 %/an, contre 8,1 %/an pour l'indice de prix (fiche, p. 7).
+- **Biais du survivant.** L'univers est la composition actuelle du STOXX 600. Un portefeuille équipondéré de cet univers rend 14,5 %/an, contre 8,1 %/an pour le STOXX 600 de la fiche (fiche, p. 7), qui est en fait la série dividendes réinvestis (voir « Indice de référence »).
 - **Un seul titre shorté.** Le pire mois de A, −24,2 % en juillet 2025 (`resultats/rets_v3.csv`), vient d'un seul titre shorté selon la fiche (p. 3). Il n'y a ni stop-loss sur les shorts ni coût d'emprunt par titre.
 - **Devise.** Le propriétaire a décidé le 14 décembre 2026 que tous les rendements sont en euros, titre par titre (convertis en EUR, sans couverture).
   - Le notebook versionné est pourtant réglé sur `CONVERT_TO_EUR = False`.
   - Le fichier de change qu'il lit, `benchmark_monthly.csv`, est désormais dans le dépôt (`data/stoxx600_extraction/benchmark_monthly.csv.gz`).
-  - Il faut donc vérifier que `rets_v3.csv` et les Sharpe 1,20 / 1,23 ont bien été produits avec la conversion. Voir [`docs/historique.md`](docs/historique.md), étape 6.
+  - Vérification faite avec le module moteur : `rets_v3.csv` et les Sharpe 1,20 / 1,23 sont en **devise locale**. Avec la conversion en euros, on obtient 1,11 / 1,12. Décision à prendre : issue #17.
+- **Indice de référence.** La série appelée « STOXX 600 (prix) » dans la fiche et dans `rets_v3.csv` (8,1 %/an) est en fait l'ETF dividendes réinvestis (`ret_stoxx600`). L'indice de prix rend 5,4 %/an. La couverture y ajoute quand même 3,5 %/an de dividende : issue #18.

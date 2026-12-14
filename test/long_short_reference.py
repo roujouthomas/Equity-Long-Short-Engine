@@ -181,10 +181,11 @@ def _source(codes, k):
     return ast.unparse(arbre)
 
 
-def frais_et_turnover(data_dir):
-    """Exécute le moteur du notebook sur data_dir et renvoie, pour A et B :
-    frais totaux (% du capital par an), turnover des jambes (x capital par an),
-    composantes des frais, statistiques du moteur exact et exposition moyenne."""
+def executer_notebook(data_dir, convertir_en_eur=False, frais=True):
+    """Exécute les cellules du moteur du notebook sur data_dir et renvoie leur espace de noms
+    (CA et CB y sont définis ; OUT, le récap des frais du §26, si frais=True).
+
+    convertir_en_eur=True règle CONVERT_TO_EUR = True dans la cellule de paramètres (issue #17)."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -192,6 +193,11 @@ def frais_et_turnover(data_dir):
     code0 = codes[0].replace('DATA_DIR     = "."', f"DATA_DIR     = {str(data_dir)!r}")
     if code0 == codes[0]:
         raise RuntimeError("cellule de paramètres : DATA_DIR introuvable, le notebook a changé")
+    if convertir_en_eur:
+        avant = code0
+        code0 = code0.replace("CONVERT_TO_EUR    = False", "CONVERT_TO_EUR    = True")
+        if code0 == avant:
+            raise RuntimeError("cellule de paramètres : CONVERT_TO_EUR = False introuvable, le notebook a changé")
     ns = {"__name__": "__main__"}
     cwd = os.getcwd()
     try:
@@ -202,9 +208,18 @@ def frais_et_turnover(data_dir):
                 exec(compile(_source(codes, k), f"<cellule {k}>", "exec"), ns)
             ns["CA"] = _candidat(ns, CONFIG_A)
             ns["CB"] = _candidat(ns, CONFIG_B)
-            exec(compile(codes[CELLULE_FRAIS], f"<cellule {CELLULE_FRAIS}>", "exec"), ns)
+            if frais:
+                exec(compile(codes[CELLULE_FRAIS], f"<cellule {CELLULE_FRAIS}>", "exec"), ns)
     finally:
         os.chdir(cwd)
+    return ns
+
+
+def frais_et_turnover(data_dir):
+    """Exécute le moteur du notebook sur data_dir et renvoie, pour A et B :
+    frais totaux (% du capital par an), turnover des jambes (x capital par an),
+    composantes des frais, statistiques du moteur exact et exposition moyenne."""
+    ns = executer_notebook(data_dir)
     out = {}
     for lab, c in (("A", ns["CA"]), ("B", ns["CB"])):
         d = ns["OUT"][(lab, ns["FIN_TC_BPS"])]

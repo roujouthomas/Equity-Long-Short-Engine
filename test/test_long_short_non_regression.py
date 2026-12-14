@@ -15,6 +15,7 @@ drawdown annualisés en décimal ; frais en % du capital par an ; turnover en mu
 du capital par an. Provenance : données Yahoo Finance extraites le 9 décembre 2026.
 """
 
+import gzip
 import importlib.util
 import os
 import shutil
@@ -57,9 +58,10 @@ LIBELLES = {
 }
 PAGE = {"A": "page 1 et page 3", "B": "page 1 et page 5", "STOXX600": "page 1"}
 
-NUMPY_PANDAS = all(importlib.util.find_spec(m) is not None for m in ("numpy", "pandas", "matplotlib"))
+# IPython : la cellule 1 du notebook importe IPython.display ; sans lui, le moteur plante au lieu d'être sauté.
+NUMPY_PANDAS = all(importlib.util.find_spec(m) is not None for m in ("numpy", "pandas", "matplotlib", "IPython"))
 MSG_NUMPY = (
-    "numpy, pandas ou matplotlib absents : le moteur du notebook ne peut pas tourner "
+    "numpy, pandas, matplotlib ou IPython absents : le moteur du notebook ne peut pas tourner "
     "(versions figées dans backend/requirements.txt ; pip install -r backend/requirements.txt)"
 )
 
@@ -151,6 +153,20 @@ def _dossier_donnees_reelles():
     return None
 
 
+def _decompresser_donnees_versionnees():
+    """Décompresse les CSV versionnés (long_short_stoxx600/data/stoxx600_extraction/*.csv.gz, PR #5)
+    dans un dossier temporaire, au format lu par le notebook. Renvoie (dossier temporaire, dossier) ou (None, None)."""
+    source = ref.PROJET / "data" / "stoxx600_extraction"
+    fichiers = sorted(source.glob("*.csv.gz"))
+    if not all((source / f"{s}.csv.gz").is_file() for s in ("prices_close", "metrics_quarterly", "risk_free")):
+        return None, None
+    tmp = tempfile.mkdtemp(prefix="ls_reel_")
+    for f in fichiers:
+        with gzip.open(f, "rb") as src, open(Path(tmp) / f.name[: -len(".gz")], "wb") as dst:
+            shutil.copyfileobj(src, dst)
+    return tmp, Path(tmp)
+
+
 MSG_DONNEES_REELLES = (
     "données réelles au format du moteur absentes : placez prices_close.csv (colonnes STOXX600 et RF_INDEX), "
     "metrics_quarterly.csv et risk_free.csv dans data/local/stoxx600_moteur/ ou indiquez leur dossier dans "
@@ -165,10 +181,22 @@ class FraisTurnoverDonneesReelles(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        cls.tmp = None
         cls.dossier = _dossier_donnees_reelles()
         if cls.dossier is None:
+            cls.tmp, cls.dossier = _decompresser_donnees_versionnees()
+        if cls.dossier is None:
             raise unittest.SkipTest(MSG_DONNEES_REELLES)
-        cls.res = ref.frais_et_turnover(cls.dossier)
+        try:
+            cls.res = ref.frais_et_turnover(cls.dossier)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.tmp:
+            shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def test_frais_totaux(self):
         for strat, attendu in ref.FICHE_FRAIS.items():
