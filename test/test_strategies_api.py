@@ -142,7 +142,6 @@ class ErreursTests(unittest.TestCase):
         for path in (
             "/api/strategies/C/series",
             "/api/strategies/beta1y.mom3m.eq.h0.w20-30-50.none/series",
-            "/api/strategies/A/positions",
             "/api/grid",
             "/api/strategies/A/inconnu",
             "/api/inconnu",
@@ -151,6 +150,77 @@ class ErreursTests(unittest.TestCase):
                 status, body = get(path)
                 self.assertEqual(status, 404)
                 self.assertTrue(body["error"])
+
+
+def positions(strategy_id, month):
+    status, body = get(f"/api/strategies/{strategy_id}/positions", f"month={month}")
+    assert status == 200, body
+    return body
+
+
+class PositionsTests(unittest.TestCase):
+    """Onglet Portefeuille (issue #10) : resultats/positions_v3.json, produit par export_positions_v3.py."""
+
+    def test_attribution_redonne_rets_v3(self):
+        for strategy_id in ("A", "B"):
+            _, series = get(f"/api/strategies/{strategy_id}/series")
+            a = series["attribution"]
+            for k, ret in enumerate(series["returns"]):
+                somme = a["long"][k] + a["short"][k] + a["hedge"][k] + a["riskFree"][k] - a["repo"][k] - a["costs"][k]
+                self.assertAlmostEqual(somme, ret, delta=1e-5, msg=f"{strategy_id} {series['months'][k]}")
+                self.assertAlmostEqual(a["returns"][k], ret, delta=1e-5)
+
+    def test_index_des_mois(self):
+        status, body = get("/api/strategies/B/positions")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["months"], DATA["months"])
+
+    def test_juillet_2025_abivax(self):
+        # Exemple de l'issue #10 : le short concentré sur Abivax explique la perte de A en juillet 2025.
+        p = positions("A", "2025-07")
+        self.assertEqual(p["rebalanceDate"], "2025-06-30")
+        abvx = next(h for h in p["holdings"] if h["ticker"] == "ABVX.PA")
+        self.assertEqual((abvx["side"], abvx["monthsHeld"]), ("short", 1))
+        self.assertAlmostEqual(abvx["weightPct"], 3.54, delta=0.005)
+        self.assertAlmostEqual(abvx["returnEur"], 8.64, delta=0.005)       # +864 %
+        self.assertAlmostEqual(abvx["contribution"], -0.2659, delta=5e-5)  # −26,6 points de capital
+        self.assertEqual(min(p["holdings"], key=lambda h: h["contribution"])["ticker"], "ABVX.PA")
+        self.assertIn({"ticker": "ABVX.PA", "side": "short"}, p["entered"])
+        # Somme des contributions de la jambe short = P&L short de l'attribution.
+        _, series = get("/api/strategies/A/series")
+        k = series["months"].index("2025-07")
+        shorts = sum(h["contribution"] for h in p["holdings"] if h["side"] == "short")
+        self.assertAlmostEqual(shorts, series["attribution"]["short"][k], delta=1e-4)
+        self.assertAlmostEqual(series["returns"][k], -0.24454, delta=1e-5)
+
+    def test_jambes_et_couverture(self):
+        for strategy_id, exposure in (("A", 1.0), ("B", 0.4214)):
+            p = positions(strategy_id, "2025-07")
+            s = p["summary"]
+            self.assertEqual(s["count"], 40)
+            self.assertEqual(sum(h["side"] == "long" for h in p["holdings"]), 20)
+            self.assertAlmostEqual(s["longPct"], exposure * 100, delta=0.01)
+            self.assertAlmostEqual(s["shortPct"], exposure * 100, delta=0.01)
+            self.assertAlmostEqual(s["netPct"], 0, delta=0.01)
+            self.assertTrue(all(h["weightPct"] <= 10 * exposure + 1e-6 for h in p["holdings"]), "plafond 10 % par titre")
+            self.assertEqual((p["hedge"]["beta"], p["hedge"]["kappa"]), (-0.8111, 1.1903))
+        self.assertAlmostEqual(positions("A", "2025-07")["hedge"]["notionalPct"], 96.542, delta=1e-3)
+
+    def test_entrees_sorties_et_anciennete(self):
+        premier = positions("A", "2011-01")
+        self.assertEqual((len(premier["entered"]), premier["exited"]), (40, []))
+        p = positions("A", "2025-07")
+        self.assertEqual(len(p["entered"]), len(p["exited"]))
+        avant = {h["ticker"]: h["side"] for h in positions("A", "2025-06")["holdings"]}
+        maintenant = {h["ticker"]: h["side"] for h in p["holdings"]}
+        self.assertEqual({m["ticker"] for m in p["entered"]}, {t for t, side in maintenant.items() if avant.get(t) != side})
+        self.assertEqual({m["ticker"] for m in p["exited"]}, {t for t, side in avant.items() if maintenant.get(t) != side})
+        for h in p["holdings"]:
+            self.assertEqual(h["monthsHeld"] == 1, h["ticker"] in {m["ticker"] for m in p["entered"]}, h["ticker"])
+
+    def test_erreurs(self):
+        self.assertEqual(get("/api/strategies/A/positions", "month=2030-01")[0], 404)
+        self.assertEqual(get("/api/strategies/A/positions", "month=juillet")[0], 400)
 
 
 class HttpEtExportTests(unittest.TestCase):
@@ -163,8 +233,11 @@ class HttpEtExportTests(unittest.TestCase):
                 folder = Path(tmp)
                 written = export_strategies(DATA, folder)
                 self.assertIn("strategies/B/costs.json", written)
+                self.assertIn("strategies/A/positions/2025-07.json", written)
                 for name in written:
                     route = "/api/" + name.removesuffix(".json")
+                    if "/positions/" in route:  # un fichier par mois ↔ ?month=
+                        route = route.replace("/positions/", "/positions?month=")
                     with urlopen(base + route, timeout=5) as response:
                         live = json.loads(response.read())
                     static = json.loads((folder / name).read_text(encoding="utf-8"))

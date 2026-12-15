@@ -270,7 +270,7 @@ export type Holding = {
   /** Score total (z-score) et score de chaque pilier. */
   score: number
   pillarScores: { lowRisk: number; dividendYield: number; momentum: number }
-  /** Rendement du titre sur le mois de détention, en EUR, décimal. */
+  /** Rendement du titre sur le mois de détention, décimal. En devise locale tant que le moteur l’est (issue #17). */
   returnEur: number
   /** Contribution au rendement du portefeuille, décimal du capital (négative si un short monte). */
   contribution: number
@@ -288,12 +288,14 @@ export type PositionsResponse = ApiEnvelope & {
   entered: { ticker: string; side: "long" | "short" }[]
   exited: { ticker: string; side: "long" | "short" }[]
   hedge: {
-    /** Bêta du portefeuille avant couverture et coefficient κ appliqué. */
+    /** Bêta ex ante du portefeuille avant couverture (avant κ) et coefficient κ appliqué. */
     beta: number
     kappa: number
-    /** Notionnel du future vendu, en % du capital. */
+    /** Notionnel du future en % du capital : positif = indice acheté, négatif = vendu. */
     notionalPct: number
   }
+  /** Exposition des jambes en multiple du capital : 1 pour A, facteur de la vol cible pour B. */
+  exposure?: number
   summary: { longPct: number; shortPct: number; grossPct: number; netPct: number; count: number }
 }
 

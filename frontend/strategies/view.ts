@@ -1,7 +1,7 @@
 // Onglet « Stratégies » : pilote le moteur long/short STOXX 600 (A ou B), graphiques, frais et limites.
 import { escape } from "../format.ts"
 import type { ApiEnvelope, CostsResponse, StrategyId, StrategySummary } from "../types.ts"
-import { costBounds, loadCosts, loadStrategies, type CostParams, type Loaded } from "./api.ts"
+import { costBounds, loadCosts, strategiesData, type CostParams, type Loaded } from "./api.ts"
 import {
   annualisedReturn, baseValue, calendarYearReturns, drawdown, maxDrawdown, percentToMillions,
   previousMonth, rollingBeta, sharpe,
@@ -34,15 +34,13 @@ type State = {
   pending: boolean
 }
 
-let data: Promise<Loaded> | undefined
 let teardown: (() => void) | undefined
 
 export function renderStrategies(content: HTMLElement) {
   teardown?.()
   content.setAttribute("aria-busy", "true")
   content.innerHTML = '<p role="status">Chargement des stratégies…</p>'
-  data ??= loadStrategies()
-  void data.then((loaded) => {
+  void strategiesData().then((loaded) => {
     if (!content.isConnected || location.hash.slice(1) !== "strategies") return
     mount(content, loaded)
   }).finally(() => content.setAttribute("aria-busy", "false"))

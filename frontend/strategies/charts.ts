@@ -21,6 +21,8 @@ export type LineChartOptions = {
   band?: [number, number]
   domain?: [number, number]
   zero?: boolean
+  /** Index d’un mois à repérer par une ligne verticale (mois choisi). */
+  marker?: number
   format: (value: number) => string
   label: string
 }
@@ -69,11 +71,13 @@ export function lineChart(o: LineChartOptions): string {
     <text class="tick" x="${x(index).toFixed(1)}" y="${margin.top + plotH + 17}" text-anchor="middle">${year}</text>`).join("")
   const band = o.band ? `<rect class="band" x="${margin.left}" width="${plotW}" y="${y(o.band[1]).toFixed(1)}" height="${(y(o.band[0]) - y(o.band[1])).toFixed(1)}"/>` : ""
   const zero = o.zero && !o.log ? `<line class="axis" x1="${margin.left}" x2="${margin.left + plotW}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/>` : ""
+  const mark = o.marker === undefined || o.marker < 0 || o.marker >= n ? ""
+    : `<line class="month-mark" x1="${x(o.marker).toFixed(1)}" x2="${x(o.marker).toFixed(1)}" y1="${margin.top}" y2="${margin.top + plotH}"/>`
   const lines = o.series.map((s) => `<path class="line ${s.tone}${s.dashed ? " dashed" : ""}" d="${path(s.values.map((v, i) => v === null || !Number.isFinite(v) ? null : [x(i), y(v)]))}"/>`).join("")
 
   return `<svg class="chart" viewBox="0 0 ${o.width} ${o.height}" width="${o.width}" height="${o.height}" role="img" aria-label="${escape(o.label)}"
     data-left="${margin.left}" data-plot-width="${plotW}" data-top="${margin.top}" data-plot-height="${plotH}">
-    ${band}${grid}${xTicks}${zero}${lines}
+    ${band}${grid}${xTicks}${zero}${mark}${lines}
     <line class="cursor" x1="0" x2="0" y1="${margin.top}" y2="${margin.top + plotH}" visibility="hidden"/>
     <rect class="hit" x="${margin.left}" y="${margin.top}" width="${plotW}" height="${plotH}"/>
   </svg>`

@@ -17,6 +17,7 @@ from urllib.parse import parse_qs
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "long_short_stoxx600"
 RETS = PROJECT / "resultats" / "rets_v3.csv"
+POSITIONS = PROJECT / "resultats" / "positions_v3.json"
 BENCHMARK = PROJECT / "data" / "stoxx600_extraction" / "benchmark_monthly.csv.gz"
 OUTPUT = ROOT / "dist" / "api"
 
@@ -99,8 +100,9 @@ def _float(value, name):
     return number
 
 
-def load_strategies(rets_path=RETS, benchmark_path=BENCHMARK):
-    """Lit rets_v3.csv et le STOXX 600 dividendes réinvestis (ETF) de benchmark_monthly.csv.gz."""
+def load_strategies(rets_path=RETS, benchmark_path=BENCHMARK, positions_path=POSITIONS):
+    """Lit rets_v3.csv, le STOXX 600 dividendes réinvestis (ETF) de benchmark_monthly.csv.gz et,
+    s'il existe, positions_v3.json (positions mensuelles et attribution, module moteur)."""
     with rets_path.open(encoding="utf-8-sig", newline="") as file:
         rows = list(csv.DictReader(file, strict=True))
     required = {"date", "A", "B", "STOXX600", "STOXX600_PRIX", "RF", "B_f"}
@@ -128,7 +130,22 @@ def load_strategies(rets_path=RETS, benchmark_path=BENCHMARK):
         "stoxx600": column("STOXX600_PRIX"),
         "stoxx600Tr": [levels[m] / levels[previous[m]] - 1 for m in months],
         "riskFree": column("RF"),
+        "positions": load_positions(positions_path, months),
     }
+
+
+def load_positions(path, months):
+    """positions_v3.json (export_positions_v3.py) ; None si absent. Ses mois doivent être ceux de rets_v3.csv."""
+    if not path.is_file():
+        return None
+    body = json.loads(path.read_text(encoding="utf-8"))
+    for strategy_id in IDS:
+        s = body["strategies"][strategy_id]
+        if s["months"] != months:
+            raise ValueError(f"{path.name} : les mois de {strategy_id} diffèrent de ceux de rets_v3.csv. "
+                             "Relancer long_short_stoxx600/resultats/export_positions_v3.py.")
+        s["index"] = {month: i for i, month in enumerate(s["months"])}
+    return body
 
 
 def _previous_month(month):
@@ -283,6 +300,81 @@ def series_response(data, strategy_id):
         "stoxx600": data["stoxx600"],
         "stoxx600Tr": data["stoxx600Tr"],
         "riskFree": data["riskFree"],
+        **({"attribution": _attribution(data, strategy_id)} if data.get("positions") else {}),
+    }
+
+
+def _attribution(data, strategy_id):
+    return data["positions"]["strategies"][strategy_id]["attribution"]
+
+
+# --- Positions (positions_v3.json) --------------------------------------------
+
+POSITION_UNITS = {
+    "weightPct": "% du capital au rebalancement",
+    "returnEur": "rendement du titre sur le mois de détention, décimal, en devise locale (moteur en devise locale, issue #17)",
+    "contribution": "décimal du capital",
+    "score": "z-score",
+    "notionalPct": "% du capital, positif = indice acheté",
+}
+
+
+def _positions_envelope(data):
+    p = data["positions"]
+    return {"source": {**p["source"], "engine": p["source"]["engine"] + " : resultats/positions_v3.json"},
+            "units": POSITION_UNITS, "limits": LIMITS}
+
+
+def positions_index(data, strategy_id):
+    return {**_positions_envelope(data), "strategy": strategy_id,
+            "months": data["positions"]["strategies"][strategy_id]["months"]}
+
+
+def _sides(month_rows):
+    return {row[0]: "long" if row[1] > 0 else "short" for row in month_rows}
+
+
+def positions_month(data, strategy_id, month):
+    """Lignes du mois de détention `month`, entrées et sorties, couverture. ApiError 404 si mois inconnu."""
+    p = data["positions"]
+    s = p["strategies"][strategy_id]
+    k = s["index"].get(month)
+    if k is None:
+        raise ApiError(404, f"Mois inconnu : {month}. Mois disponibles : {s['months'][0]} à {s['months'][-1]}.")
+    stocks, rows = p["stocks"], s["holdings"][k]
+    sides = _sides(rows)
+    before = _sides(s["holdings"][k - 1]) if k > 0 else {}
+
+    def months_held(j):
+        n, i = 1, k - 1
+        while i >= 0 and _sides(s["holdings"][i]).get(j) == sides[j]:
+            n, i = n + 1, i - 1
+        return n
+
+    holdings = [{
+        "ticker": stocks["ticker"][j], "name": stocks["name"][j], "sector": stocks["sector"][j],
+        "country": stocks["country"][j], "currency": stocks["currency"][j], "side": sides[j],
+        "weightPct": round(abs(w) * 100, 4), "score": score,
+        "pillarScores": {"lowRisk": lv, "dividendYield": dy, "momentum": mo},
+        "returnEur": ret, "contribution": contribution, "monthsHeld": months_held(j),
+    } for j, w, ret, contribution, score, lv, dy, mo in rows]
+    long_pct = sum(h["weightPct"] for h in holdings if h["side"] == "long")
+    short_pct = sum(h["weightPct"] for h in holdings if h["side"] == "short")
+    moves = lambda a, b: [{"ticker": stocks["ticker"][j], "side": a[j]} for j in sorted(a, key=lambda j: stocks["ticker"][j])
+                          if b.get(j) != a[j]]
+    h = s["hedge"]
+    return {
+        **_positions_envelope(data),
+        "strategy": strategy_id,
+        "month": month,
+        "rebalanceDate": s["rebalanceDates"][k],
+        "holdings": holdings,
+        "entered": moves(sides, before),
+        "exited": moves(before, sides),
+        "hedge": {"beta": h["beta"][k], "kappa": h["kappa"][k], "notionalPct": round(h["notional"][k] * 100, 4)},
+        "exposure": s["exposure"][k],
+        "summary": {"longPct": round(long_pct, 4), "shortPct": round(short_pct, 4), "grossPct": round(long_pct + short_pct, 4),
+                    "netPct": round(long_pct - short_pct, 4), "count": len(holdings)},
     }
 
 
@@ -315,7 +407,14 @@ def _route(data, path, query):
         if resource == "costs":
             return costs(data, ref, cost_params(query))
         if resource == "positions":
-            raise ApiError(404, "Positions pas encore disponibles : elles arrivent avec le module moteur (issue #7).")
+            if not data.get("positions"):
+                raise ApiError(404, "Positions absentes : lancer long_short_stoxx600/resultats/export_positions_v3.py.")
+            month = parse_qs(query).get("month", [None])[-1]
+            if month is None:
+                return positions_index(data, ref)
+            if len(month) != 7 or month[4] != "-" or not (month[:4] + month[5:]).isdigit():
+                raise ApiError(400, f"Mois invalide : {month!r}. Format attendu : AAAA-MM.")
+            return positions_month(data, ref, month)
     raise ApiError(404, "Ressource introuvable")
 
 
@@ -332,6 +431,10 @@ def export_strategies(data, folder=OUTPUT):
     for strategy_id in IDS:
         files[f"strategies/{strategy_id}/series.json"] = series_response(data, strategy_id)
         files[f"strategies/{strategy_id}/costs.json"] = costs(data, strategy_id, DEFAULTS)
+        if data.get("positions"):
+            files[f"strategies/{strategy_id}/positions.json"] = positions_index(data, strategy_id)
+            for month in data["positions"]["strategies"][strategy_id]["months"]:
+                files[f"strategies/{strategy_id}/positions/{month}.json"] = positions_month(data, strategy_id, month)
     for name, body in files.items():
         path = folder / name
         path.parent.mkdir(parents=True, exist_ok=True)
