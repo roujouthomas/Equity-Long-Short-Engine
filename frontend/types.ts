@@ -196,56 +196,118 @@ export type UniverseResponse = ApiEnvelope & (
 )
 
 // --- Grille d’optimisation : GET /api/grid -----------------------------------
+// Format décidé dans l’issue #16. Produite par long_short_stoxx600/resultats/export_grille_v3.py
+// (notebook v3, sections 21 à 24) ; le backend servira le même format.
+// 9 576 combinaisons (7 mesures du faible risque × 6 du momentum × 2 pondérations × 2 détentions × 57 jeux de poids)
+// × 4 règles de risque (none, vt6, vt8, vt10) = 38 304 candidats. Les règles « dd » du notebook ne sont pas exportées.
+// Format en colonnes : la ligne i de chaque tableau de `candidates` décrit le même candidat.
+// Unités : rendements, volatilités et drawdowns en décimal annuel ; Sharpe en excès d’ESTER, annualisé ;
+// turnover en multiple du capital par an ; poids des piliers en %.
 
-export type Option = { id: string; label: string }
+/** Règle de réduction du risque : aucune, ou vol cible 6, 8 ou 10 %. */
+export type RiskRule = "none" | "vt6" | "vt8" | "vt10"
 
-export type RiskRule = "none" | "vt6" | "vt8" | "vt10" | "dd"
+export type GridStructure = {
+  /** Mesure du pilier faible risque (ex. « bêta », « 1y »). */
+  volDefinition: string
+  /** Mesure du pilier momentum (ex. « 12-1 & retour 1m »). */
+  momentumDefinition: string
+  /** Pondération dans une jambe : « equal » ou « invvol ». */
+  weighting: string
+  minHoldMonths: number
+}
 
-/**
- * Tous les candidats, en colonnes (une valeur par candidat, même ordre dans chaque tableau).
- * Statistiques en approximation mensuelle, nettes des frais du scénario par défaut, sur tout l’historique.
- */
-export type GridColumns = {
+export type GridWeights = { lowRisk: number; dividendYield: number; momentum: number }
+
+export type GridCandidates = {
+  /** Clé du candidat (voir backend/API.md), utilisable dans /api/strategies/{clé}/… */
   key: CandidateKey[]
-  lowRisk: string[]
-  momentum: string[]
-  weighting: string[]
-  holdMonths: number[]
-  riskRule: RiskRule[]
-  /** Poids faible risque / dividende / momentum, en %. */
-  pillarWeightsPct: [number, number, number][]
+  /** Indices dans dimensions.structures, dimensions.weights et dimensions.riskReductions. */
+  structure: number[]
+  weights: number[]
+  riskReduction: number[]
   sharpe: number[]
   annualReturn: number[]
   volatility: number[]
+  /** Négatif (−0,28 = −28 %). */
   maxDrawdown: number[]
   beta: number[]
+  /** Notionnel échangé, achats + ventes, × capital par an. */
   turnover: number[]
-  totalCostPct: number[]
+  /** Sharpe sur les mois avant period.halfSplit, puis à partir de ce mois. */
+  sharpeFirstHalf: number[]
+  sharpeSecondHalf: number[]
+}
+
+export type WalkForward = {
+  /** Sharpe de la procédure qui re-choisit les paramètres chaque année avec le seul passé. */
+  sharpe: number
+  annualReturn: number
+  maxDrawdown: number
+  months: number
+  start: string
+  end: string
+  /** Sharpe du candidat choisi sur tout l’historique, mesuré sur les mêmes mois. */
+  inSampleSharpeSameMonths: number
+}
+
+/** Statistiques d’une stratégie : décimaux annuels, Sharpe annualisé en excès d’ESTER, turnover × capital par an. */
+export type ExactStats = {
+  sharpe: number
+  annualReturn: number
+  volatility: number
+  maxDrawdown: number
+  beta: number
+  turnover: number
+  /** Frais totaux, % du capital par an. */
+  totalCostPct: number
+}
+
+/**
+ * A et B simulés par le moteur quotidien exact (module long_short_stoxx600/engine) pour plusieurs plafonds par titre.
+ * `stats.A[i]` correspond à `capsPct[i]`. Produit par export_plafonds_v3.py.
+ */
+export type DailyExact = {
+  engine: "daily-exact"
+  source: string
+  capsPct: number[]
+  /** Plafond de la grille et de la fiche, en %. */
+  referenceCapPct: number
+  stats: Record<StrategyId, ExactStats[]>
 }
 
 export type GridResponse = ApiEnvelope & {
   engine: "monthly-approx"
+  /** Nombre de candidats (longueur de chaque colonne). */
   count: number
-  /** Valeurs possibles de chaque paramètre, pour construire le formulaire. */
-  dimensions: {
-    lowRisk: Option[]
-    momentum: Option[]
-    weighting: Option[]
-    holdMonths: number[]
-    riskRule: Option[]
-    /** Bornes et pas des poids de piliers, en %. */
-    pillarWeightsPct: { min: number; max: number; step: number }
+  period: { start: string; end: string; months: number; halfSplit: string }
+  rules: {
+    spreadBps: number
+    hedgeSpreadBps: number
+    repoBps: number
+    repoAddsEster: boolean
+    indexDividendPct: number
+    betaTolerance: number
+    drawdownTarget: number
+    maxWeightPct: number
+    longCount: number
+    shortCount: number
+    convertToEur: boolean
+    hedgeHorizonDays: number
+    hedgeShrink: number
   }
-  candidates: GridColumns
-  /** Candidats retenus pour A et B. */
-  selected: Record<StrategyId, CandidateKey>
+  /** Libellés du notebook ; `riskRules[i]` est l’identifiant de `riskReductions[i]`. */
+  dimensions: { structures: GridStructure[]; weights: GridWeights[]; riskReductions: string[]; riskRules: RiskRule[] }
+  candidates: GridCandidates
+  /** Lignes de A et de B dans `candidates`. */
+  selected: Record<StrategyId, number>
   /**
-   * Sharpe en validation glissante de la *procédure de choix* (pas d’un candidat isolé).
-   * À afficher à côté du Sharpe en échantillon de tout candidat choisi dans la grille.
+   * Validation glissante de la *procédure de choix* (pas d’un candidat isolé), à afficher
+   * à côté du Sharpe en échantillon de tout candidat choisi dans la grille.
    */
-  walkForwardSharpe: Record<StrategyId, number>
-  /** Meilleur Sharpe pour chaque niveau de drawdown toléré. */
-  frontier: { maxDrawdown: number; sharpe: number; key: CandidateKey }[]
+  walkForward: Record<StrategyId, WalkForward>
+  /** Chiffres exacts de A et B selon le plafond par titre (facultatif). */
+  dailyExact?: DailyExact
 }
 
 // --- Positions : GET /api/strategies/{ref}/positions[?month=AAAA-MM] --------
