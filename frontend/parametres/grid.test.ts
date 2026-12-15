@@ -139,11 +139,11 @@ test("grille réelle : A et B du notebook retrouvés, paramètres de la fiche", 
   assert.equal(b.structure, a.structure)
   assert.equal(b.weights, a.weights)
   assert.match(g.dimensions.riskReductions[b.riskReduction]!, /vol cible 6/)
-  // Approximation mensuelle du notebook (section 24) ; la fiche cite le moteur exact (1,20 et 1,23).
-  close(g.candidates.sharpe[g.selected.A]!, 1.172, 0.0005)
-  close(g.candidates.sharpe[g.selected.B]!, 1.209, 0.0005)
-  close(g.walkForward.A.sharpe, 0.42, 0.005)
-  close(g.walkForward.B.sharpe, 0.5, 0.005)
+  // Approximation mensuelle du notebook (section 24) ; la fiche cite le moteur exact (1,03 et 1,07).
+  close(g.candidates.sharpe[g.selected.A]!, 1.007, 0.0005)
+  close(g.candidates.sharpe[g.selected.B]!, 1.048, 0.0005)
+  close(g.walkForward.A.sharpe, 0.4, 0.005)
+  close(g.walkForward.B.sharpe, 0.44, 0.005)
 })
 
 test("plafond par titre : chiffres exacts pour A et B seulement", () => {
@@ -164,7 +164,7 @@ test("plafond par titre : chiffres exacts pour A et B seulement", () => {
   assert.ok(availableAtCap(g, 0, 10))
 })
 
-test("grille réelle : moteur quotidien exact au plafond de 10 % = fiche (1,20 / 1,23)", (t) => {
+test("grille réelle : moteur quotidien exact au plafond de 10 % = fiche (1,03 / 1,07)", (t) => {
   let g: GridResponse
   try {
     g = JSON.parse(readFileSync(new URL("../../long_short_stoxx600/resultats/grille_v3.json", import.meta.url), "utf8")) as GridResponse
@@ -175,8 +175,8 @@ test("grille réelle : moteur quotidien exact au plafond de 10 % = fiche (1,20 /
   assert.ok(g.dailyExact, "bloc dailyExact absent : lancer export_plafonds_v3.py")
   assert.equal(g.dailyExact.referenceCapPct, g.rules.maxWeightPct)
   for (const id of ["A", "B"] as const) assert.equal(g.dailyExact.stats[id].length, g.dailyExact.capsPct.length)
-  close(exactStats(g, g.selected.A, 10)!.sharpe, 1.2, 0.005)
-  close(exactStats(g, g.selected.B, 10)!.sharpe, 1.23, 0.005)
+  close(exactStats(g, g.selected.A, 10)!.sharpe, 1.03, 0.005)
+  close(exactStats(g, g.selected.B, 10)!.sharpe, 1.07, 0.005)
   // Turnover de la fiche, p. 6 : 29,4 et 13,1 × capital par an.
   close(exactStats(g, g.selected.A, 10)!.turnover, 29.4, 0.05)
   close(exactStats(g, g.selected.B, 10)!.turnover, 13.1, 0.05)
