@@ -5,13 +5,31 @@ Ce document retrace les étapes du projet, de la première version du moteur aux
 > [!WARNING]
 > **Limites : à lire avant tout chiffre de ce document**
 >
-> - **Les chiffres en échantillon sont optimistes.** Les paramètres de A et B ont été choisis parmi 9 576 candidats sur l'historique même qui sert à les évaluer (fiche, p. 6). En validation glissante, sans regard vers le futur, le Sharpe annualisé tombe à **0,42 pour A** et **0,50 pour B** sur 131 mois de test, de 2016 à 2026 (fiche, p. 6-7). C'est l'ordre de grandeur à retenir pour un usage réel.
-> - **Biais du survivant.** L'univers est la composition *actuelle* du STOXX 600 : les titres sortis de l'indice manquent (notebook v3, « Hypothèses et limites » ; notebook d'extraction v4, en-tête). Un portefeuille équipondéré de cet univers rend 14,5 %/an contre 8,1 %/an pour l'indice de prix (fiche, p. 7).
-> - **Un seul titre shorté fait le pire mois de A.** A perd **−24,2 % en juillet 2025** (rendement mensuel −0,24185 en décimal, `resultats/rets_v3.csv`). La fiche attribue cette perte à un seul titre shorté, Abivax, qui a pris 864 % dans le mois avec 3,5 % du capital en short, soit 30,6 points de perte (fiche, p. 1 et p. 3). Sans cet événement, le drawdown maximal de A passerait d'environ −28 % à environ −20 % (fiche, p. 4 et p. 7). Le modèle n'a ni stop-loss sur les shorts ni coût d'emprunt par titre (fiche, p. 8).
+> - **Les chiffres en échantillon sont optimistes.** Les paramètres de A et B ont été choisis parmi 9 576 candidats sur l'historique même qui sert à les évaluer (fiche, p. 6). En validation glissante, sans regard vers le futur, le Sharpe annualisé tombe à **0,40 pour A** et **0,44 pour B** sur 131 mois de test, de 2016 à 2026 (notebook v3, §24, relancé le 14 décembre 2026). C'est l'ordre de grandeur à retenir pour un usage réel.
+> - **Biais du survivant.** L'univers est la composition *actuelle* du STOXX 600 : les titres sortis de l'indice manquent (notebook v3, « Hypothèses et limites » ; notebook d'extraction v4, en-tête). Un portefeuille équipondéré de cet univers rend 14,5 %/an contre 8,1 %/an pour le STOXX 600 dividendes réinvestis (fiche, p. 7, qui l'appelle à tort indice de prix).
+> - **Un seul titre shorté fait le pire mois de A.** A perd **−24,5 % en juillet 2025** (rendement mensuel −0,24454 en décimal, `resultats/rets_v3.csv`). La fiche attribue cette perte à un seul titre shorté, Abivax, qui a pris 864 % dans le mois avec 3,5 % du capital en short, soit 30,6 points de perte (fiche, p. 1 et p. 3). Sans cet événement, le drawdown maximal de A passerait d'environ −28 % à environ −20 % (fiche, p. 4 et p. 7). Le modèle n'a ni stop-loss sur les shorts ni coût d'emprunt par titre (fiche, p. 8).
 >
 > Vérification des chiffres de cet encart, faite pour ce document (14 décembre 2026) :
-> - Le pire mois de A (−24,2 %, juillet 2025), son Sharpe de 1,20 et celui de B (1,23) sont recalculés à l'identique à partir de `resultats/rets_v3.csv` (191 mois, 2011-01 → 2026-11).
-> - **Écart de traçabilité :** les Sharpe en validation glissante (0,42 et 0,50) et l'attribution du pire mois à Abivax figurent dans la fiche PDF mais **ne peuvent pas être vérifiés dans le notebook v3** : le notebook versionné ne contient aucune sortie de cellule (aucune cellule n'a de résultat enregistré). Les positions mensuelles ne sont pas versionnées non plus. Il faut relancer le notebook v3 (§24 pour la validation glissante) pour les confirmer.
+> - Le pire mois de A (−24,5 %, juillet 2025), son Sharpe de 1,03 et celui de B (1,07) sont recalculés à partir de `resultats/rets_v3.csv` (191 mois, 2011-01 → 2026-11).
+> - **Traçabilité :** le notebook versionné ne contient aucune sortie de cellule. Les Sharpe en validation glissante viennent d'une relance complète du notebook v3 sur les données du dépôt. La perte sur Abivax est citée d'après la fiche PDF ; les positions mensuelles ne sont pas versionnées.
+
+## Correction du 14 décembre 2026 : dividende de l'indice
+
+**L'erreur.** La couverture achète ou vend un future sur le STOXX 600. Le notebook ajoutait 3,5 %/an de dividende (`BENCH_DIV_YIELD`) au rendement de l'indice, en supposant un indice de prix. Or dès que `benchmark_monthly.csv` est présent, la série utilisée est un ETF dividendes réinvestis (`ret_stoxx600`). Le dividende était donc compté deux fois. La couverture étant en moyenne acheteuse de l'indice, l'erreur gonflait A et B.
+
+**La correction.** `BENCH_DIV_YIELD` n'est ajouté que si la série de l'indice est en prix (§21 et §22). Le choix des paramètres, refait avec la correction, retient les mêmes stratégies A et B.
+
+| | A avant | A corrigé | B avant | B corrigé |
+| --- | --- | --- | --- | --- |
+| Sharpe annualisé | 1,20 | **1,03** | 1,23 | **1,07** |
+| Rendement annualisé | 22,0 % | **18,5 %** | 10,3 % | **8,9 %** |
+| Max drawdown | −28,3 % | **−28,8 %** | −13,4 % | **−13,5 %** |
+| Gain de la couverture (% du capital / an) | 12,06 | **9,10** | 4,48 | **3,22** |
+| Sharpe en validation glissante | 0,42 | **0,40** | 0,50 | **0,44** |
+
+Source : notebook v3 relancé sur `data/stoxx600_extraction/` avec et sans la correction. Sans elle, il redonne l'ancien `rets_v3.csv` à 0,00001 près.
+
+**La fiche PDF du 13 décembre est antérieure** : ses performances sont périmées. Ses frais et son turnover restent valables à l'arrondi près. Dans ce document, « relance » désigne le notebook v3 relancé avec la correction.
 
 ## Conventions
 
@@ -118,7 +136,7 @@ Les sorties de la v2 qui auraient montré l'ampleur de ces problèmes ne sont pa
 - **Bêta neutre par future sur l'indice, sans réduire le short** (§21 et §22) :
   - on garde 100 % long et 100 % short ;
   - P&L du future = −bêta × (rendement de l'indice + dividende − taux sans risque) ;
-  - le dividende de l'indice est une hypothèse de 3,5 %/an, car la série est un indice de prix (§1, `BENCH_DIV_YIELD`) ;
+  - la série de l'indice est un ETF dividendes réinvestis, donc aucun dividende n'est ajouté ; l'hypothèse de 3,5 %/an (§1, `BENCH_DIV_YIELD`) ne sert que si la série est en prix ;
   - le bêta est mesuré sur des rendements à 5 jours (fiche, p. 3 et p. 9) et multiplié par un coefficient κ estimé sur les seuls mois passés, borné entre 0,5 et 2, égal à 1 les 36 premiers mois (§22 ; fiche, p. 9) ;
   - la couverture coûte 1 bp par notionnel échangé, une hypothèse (§1, `HEDGE_TC_BPS` ; fiche, p. 9).
 - **Repo ESTER + 40 bps/an** sur le notionnel short, sans rémunération du produit de la vente (§21 ; fiche, p. 9).
@@ -155,30 +173,31 @@ B : même sélection que A, avec une exposition multipliée par f = min(1 ; 6 % 
 
 **Résultats observés** (après frais, moteur quotidien exact, 2011-01 → 2026-11, 191 mois) :
 
-| | A | A, détention 3 mois | B | B, détention 3 mois | STOXX 600 (prix) | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| Sharpe annualisé (excès sur ESTER) | 1,20 | 1,21 | 1,23 | 1,24 | 0,61 | fiche, p. 1 ; A, B et indice recalculés depuis rets_v3.csv |
-| Rendement annualisé | 22,0 % | 21,1 % | 10,3 % | 12,8 % | 8,1 % | idem |
-| Volatilité annualisée | 17,5 % | 16,6 % | 7,7 % | 9,6 % | 13,2 % | idem |
-| Max drawdown | −28,3 % | −25,2 % | −13,4 % | −14,6 % | −23,0 % | idem |
-| Bêta réalisé | −0,05 | +0,02 | −0,02 | +0,02 | 1 | fiche, p. 1 |
-| Turnover des jambes (× capital / an) | 29,4 | 15,7 | 13,1 | 8,4 | | fiche, p. 1 et p. 6 |
-| Frais totaux (% du capital / an) | 2,23 | 1,66 | 0,98 | 0,82 | | fiche, p. 1 et p. 5 |
+| | A | A, détention 3 mois | B | B, détention 3 mois | STOXX 600 (dividendes réinvestis) |
+| --- | --- | --- | --- | --- | --- |
+| Sharpe annualisé (excès sur ESTER) | 1,03 | 1,03 | 1,07 | 1,06 | 0,61 |
+| Rendement annualisé | 18,5 % | 18,9 % | 8,9 % | 9,1 % | 8,1 % |
+| Volatilité annualisée | 17,5 % | 17,9 % | 7,7 % | 7,9 % | 13,2 % |
+| Max drawdown | −28,8 % | −30,3 % | −13,5 % | −14,5 % | −23,0 % |
+| Bêta réalisé | −0,05 | 0,00 | −0,02 | −0,02 | 1 |
+| Turnover des jambes (× capital / an) | 29,4 | 16,1 | 13,1 | 4,7 | |
+| Frais totaux (% du capital / an) | 2,23 | 1,68 | 0,97 | 0,57 | |
 
-Le recalcul depuis `rets_v3.csv` (Python, 14 décembre 2026) couvre les colonnes A, B et STOXX 600. Il donne : Sharpe 1,201 / 1,231 / 0,610 ; rendement annualisé 22,00 % / 10,25 % / 8,09 % ; volatilité 17,47 % / 7,70 % / 13,23 % ; max drawdown −28,30 % / −13,35 % / −22,97 %. C'est conforme à la fiche. Les variantes à 3 mois ne sont pas dans le CSV.
+Source : relance, §25 et §29. Les colonnes A, B et STOXX 600 se recalculent depuis `rets_v3.csv` ; les variantes à 3 mois ne sont pas dans le CSV.
 
 **Lecture des résultats.**
-- Le choix du bêta 1 an comme mesure du risque domine (fiche, p. 3 et p. 7). En approximation mensuelle, le meilleur candidat atteint un Sharpe de 1,17 avec ce critère. Les autres définitions de la vol donnent de 0,84 à 1,04 (meilleure alternative : 1 an + bêta, à 1,04). La fiche en conclut que la stratégie est « pour une bonne part un pari contre le bêta ».
-- Les poids forment un plateau. Autour de 20/35/45, les triplets voisins (±5 points) ont un Sharpe moyen de 1,07 pour A (pire 0,90) et de 1,12 pour B (pire 0,95) (fiche, p. 3 et p. 7).
+- Le choix du bêta 1 an comme mesure du risque domine (relance, §24). En approximation mensuelle, le meilleur candidat atteint un Sharpe de 1,01 avec ce critère. Les autres définitions de la vol donnent de 0,70 à 0,89 (meilleure alternative : 1 an + bêta, à 0,89). La fiche en conclut que la stratégie est « pour une bonne part un pari contre le bêta ».
+- Les poids forment un plateau. Autour de 20/35/45, les triplets voisins (±5 points) ont un Sharpe moyen de 0,91 pour A (pire 0,78) et de 0,96 pour B (pire 0,84) (relance, §24).
 - B n'est pas une meilleure sélection de titres. C'est A à exposition réduite : l'exposition moyenne vaut 44 % du capital (fiche, p. 1 et p. 5), soit un facteur f moyen de 0,445 dans `rets_v3.csv`, colonne `B_f`.
-- La couverture rapporte plus que les jambes. Pour A, les jambes rapportent 11,15 % du capital par an et la couverture 12,06 % (fiche, p. 4 et p. 5). Ce résultat dépend de l'hypothèse de 3,5 % de dividende de l'indice.
-- Sensibilité aux frais. Quand le spread passe de 0 à 10 bps, le Sharpe de A va de 1,27 à 1,10 et celui de B de 1,30 à 1,13. Un repo à ESTER + 100 bps coûte 0,03 point de Sharpe à A (fiche, p. 6).
+- La couverture rapporte presque autant que les jambes. Pour A, les jambes rapportent 11,15 % du capital par an et la couverture 9,10 % (relance, §26).
+- Sensibilité aux frais. Quand le spread passe de 0 à 10 bps, le Sharpe de A va de 1,10 à 0,93 et celui de B de 1,13 à 0,97. Un repo à ESTER + 100 bps coûte 0,03 point de Sharpe à A (relance).
 
 **Variante à détention minimale de 3 mois** (§29 ; fiche, p. 1 et p. 6).
 - Méthode : le même choix est fait parmi les seuls candidats qui imposent au moins 3 mois de détention.
 - Le notebook précise que ce comparatif a été fait après avoir vu A et B, mais qu'il n'ajoute aucun paramètre libre (§29).
-- Résultat : un Sharpe égal ou supérieur (1,21 et 1,24) et un turnover divisé par près de 2 pour A (29,4 → 15,7 × capital/an) et par 1,6 pour B (13,1 → 8,4).
-- Les frais baissent de 2,23 % à 1,66 % du capital par an pour A, et de 0,98 % à 0,82 % pour B.
+- Résultat : un Sharpe égal (1,03 et 1,06) et un turnover divisé par 1,8 pour A (29,4 → 16,1 × capital/an) et par 2,8 pour B (13,1 → 4,7).
+- Avec la correction du dividende, la recherche retient d'autres réglages que la fiche pour ces variantes : poids 25/25/50 pour A ; poids 15/45/40, momentum 6 mois + 12-1 et équipondération pour B (relance, §29).
+- Les frais baissent de 2,23 % à 1,68 % du capital par an pour A, et de 0,97 % à 0,57 % pour B.
 - La fiche recommande ces variantes pour une mise en œuvre (fiche, p. 1).
 
 **Couverture calibrée avec le seul passé** (§22).
@@ -192,14 +211,14 @@ Le recalcul depuis `rets_v3.csv` (Python, 14 décembre 2026) couvre les colonnes
 
 | | Sharpe, choix sur tout l'historique (mêmes mois) | Sharpe, validation glissante | Rendement annualisé (validation) | Max drawdown (validation) |
 | --- | --- | --- | --- | --- |
-| A | 0,88 | **0,42** | 7,9 % | −49,2 % |
-| B | 0,81 | **0,50** | 7,4 % | −23,3 % |
+| A | 0,72 | **0,40** | 7,3 % | −41,0 % |
+| B | 0,66 | **0,44** | 6,1 % | −21,4 % |
 
-Source : fiche, p. 7. Ces chiffres ne sont pas vérifiables dans le notebook versionné, qui n'a pas de sorties (voir l'encart Limites).
+Source : relance, §24.
 
-Autres résultats de la validation glissante (fiche, p. 7) :
-- Le Sharpe appris sur le passé baisse de 2,7 (2016) à 1,2 (2026) à mesure que l'historique s'allonge.
-- Les pires années de test pour A sont 2020 (−4 %), 2023 (−27 %) et 2025 (−36 %).
+Autres résultats de la validation glissante (relance, §24) :
+- Le Sharpe appris sur le passé baisse de 2,5 (2016) à 1,0 (2026) à mesure que l'historique s'allonge.
+- Les pires années de test pour A sont 2020 (−6 %), 2023 (−29 %) et 2025 (−19 %).
 
 **Raison du passage à l'étape suivante.** La fiche liste ce que le modèle ne contient pas (fiche, p. 8). Ce sont les pistes de l'étape 6.
 
@@ -207,14 +226,14 @@ Autres résultats de la validation glissante (fiche, p. 7) :
 
 **Limites établies.**
 - **Biais du survivant.** Univers = titres actuellement dans le STOXX 600 (notebook v3, « Hypothèses et limites » ; fiche, p. 7).
-  - Le portefeuille équipondéré de l'univers rend 14,5 %/an contre 8,1 %/an pour l'indice de prix.
-  - A gagne en moyenne 34 %/an de 2011 à 2019, puis 6 %/an de 2020 à 2025 (B : 16 % puis 3 %). La fiche juge cet affaiblissement compatible avec le biais, plus fort dans les premières années.
-- **Optimisme en échantillon.** Sharpe 1,20 / 1,23 en échantillon contre 0,42 / 0,50 en validation glissante (fiche, p. 6-7).
+  - Le portefeuille équipondéré de l'univers rend 14,5 %/an contre 8,1 %/an pour le STOXX 600 dividendes réinvestis.
+  - A gagne en moyenne 30 %/an de 2011 à 2019, puis 3 %/an de 2020 à 2025 (B : 14 % puis 2 % ; `rets_v3.csv`). La fiche juge cet affaiblissement compatible avec le biais, plus fort dans les premières années.
+- **Optimisme en échantillon.** Sharpe 1,03 / 1,07 en échantillon contre 0,40 / 0,44 en validation glissante (relance, §24).
 - **Risque de queue sur les shorts.**
-  - Juillet 2025 : −24,2 % pour A, −11,1 % pour B (rets_v3.csv ; fiche, p. 3 et p. 5).
+  - Juillet 2025 : −24,5 % pour A, −11,1 % pour B (rets_v3.csv ; fiche, p. 3 et p. 5).
   - Novembre 2020, annonce des vaccins : −18,3 % pour A. Quatre titres shortés ont pris entre 56 % et 78 % dans le mois (fiche, p. 3-4).
   - La règle de B réduit le risque seulement après qu'il est apparu. En juillet 2025, elle a amorti le choc parce que l'exposition était déjà à 42 % (fiche, p. 5 ; `B_f` = 0,424 en 2025-07 dans rets_v3.csv).
-- **Hypothèses de couverture.** Le dividende de l'indice (3,5 %/an) et le coût du future (1 bp) sont des hypothèses (fiche, p. 9). Le gain de la couverture en dépend.
+- **Hypothèses de couverture.** Le coût du future (1 bp) est une hypothèse (fiche, p. 9). L'ETF dividendes réinvestis sert d'approximation du rendement total de l'indice.
 - **Dividendes des titres approchés.** Le carry `div_yield/12` est une approximation lissée, car le `Close` de Yahoo n'est pas ajusté des dividendes (notebook v3, « Hypothèses et limites »).
 
 **Pistes** (fiche, p. 4 et p. 8 : ce que le modèle ne contient pas) :
@@ -228,12 +247,11 @@ Autres résultats de la validation glissante (fiche, p. 7) :
 **Devise : décision du propriétaire du projet (14 décembre 2026).**
 - Tous les rendements sont en euros, titre par titre : chaque titre est converti en EUR, sans couverture de change. C'est aussi ce que dit la fiche (p. 8 et p. 10).
 
-**Point de vigilance : la convention des chiffres de référence n'est pas prouvée.**
-- Le notebook v3 versionné est réglé sur `CONVERT_TO_EUR = False`, c'est-à-dire en devise locale (notebook v3, §1 et « Hypothèses et limites »). Le `data/README.md` indique aussi des prix en devise locale.
-- La conversion du notebook (§6, cellule 12) utilise des taux de change mensuels lus dans `benchmark_monthly.csv` (§2).
-- Ce fichier est maintenant versionné dans `data/stoxx600_extraction/benchmark_monthly.csv.gz`, avec les taux de change EUR/devise (`EURGBP`, `EURCHF`, …).
-- On ne peut pas encore prouver, sans relancer le notebook, que les chiffres de référence ont été produits avec la conversion en euros. Cela concerne le Sharpe de 1,20 pour A et de 1,23 pour B, `resultats/rets_v3.csv` et la fiche.
-- À faire : relancer le notebook v3 avec `CONVERT_TO_EUR = True` et le fichier de change, puis comparer à `rets_v3.csv`.
+**Point de vigilance : les chiffres actuels ne sont pas convertis en euros.**
+- Le notebook v3 versionné est réglé sur `CONVERT_TO_EUR = False`, c'est-à-dire en devise locale (notebook v3, §1 et « Hypothèses et limites »).
+- La relance du 14 décembre 2026 le confirme : avec ce réglage, le notebook redonne l'ancien `rets_v3.csv` à 0,00001 près. Les anciens chiffres (Sharpe 1,20 / 1,23, fiche comprise) et les chiffres corrigés (1,03 / 1,07) sont donc tous en devise locale.
+- La conversion du notebook (§6, cellule 12) utilise des taux de change mensuels lus dans `benchmark_monthly.csv` (§2), versionné dans `data/stoxx600_extraction/`.
+- À faire pour appliquer la décision : relancer le notebook v3 avec `CONVERT_TO_EUR = True` et comparer à `rets_v3.csv`.
 
 ## Questions ouvertes
 
@@ -246,6 +264,6 @@ Autres résultats de la validation glissante (fiche, p. 7) :
 7. Résultats de l'ablation règle par règle et de la recherche gloutonne de la v2 : non enregistrés (`RUN_SEARCH = False`).
 8. Dans sa version d'origine, le moteur v1 appliquait-il déjà le repo ESTER + 40 bps ?
 9. Origine des valeurs « demandées » de repo (ESTER + 40 bps) et de spread (4 bps) : la fiche ne dit pas par qui (fiche, p. 9).
-10. Sharpe en validation glissante (0,42 / 0,50) et attribution du pire mois de A à Abivax : présents dans la fiche, à confirmer en relançant le notebook v3 (§24, §25).
-11. Devises : tranché par le propriétaire le 14 décembre 2026, rendements en euros titre par titre (voir l'étape 6). Il reste à vérifier que `rets_v3.csv` et les Sharpe 1,20 / 1,23 ont bien été produits avec `CONVERT_TO_EUR = True`. Le notebook versionné est réglé sur `False` ; le fichier de change `benchmark_monthly.csv` est maintenant dans `data/stoxx600_extraction/`.
+10. Attribution du pire mois de A à Abivax : citée d'après la fiche, positions mensuelles à versionner.
+11. Devises : le propriétaire a décidé le 14 décembre 2026 que les rendements sont en euros titre par titre, mais les chiffres actuels sont en devise locale (voir l'étape 6).
 12. Source possible d'une composition historique du STOXX 600 pour corriger le biais du survivant.

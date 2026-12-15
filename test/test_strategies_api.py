@@ -1,9 +1,11 @@
 """Routes A et B de l'API du moteur (backend/strategies.py), contrat backend/API.md.
 
-Les valeurs attendues viennent de la fiche PDF (13 décembre 2026) et de resultats/rets_v3.csv.
-Les sensibilités au spread et au repo (fiche, p. 6) ne servent pas au calcul : elles le vérifient.
+Les valeurs attendues viennent du notebook v3 relancé le 14 décembre 2026 (dividende de l'indice corrigé),
+de la fiche PDF pour les frais, et de resultats/rets_v3.csv.
+Les sensibilités au spread et au repo (moteur exact) ne servent pas au calcul : elles le vérifient.
 """
 import json
+import math
 from pathlib import Path
 import tempfile
 import threading
@@ -40,21 +42,25 @@ class DonneesTests(unittest.TestCase):
             self.assertEqual(len(DATA[name]), 191, name)
         # ETF dividendes réinvestis : niveaux 2010-12 → 2011-01 de benchmark_monthly.csv.gz.
         self.assertAlmostEqual(DATA["stoxx600Tr"][0], 18.7463 / 18.5477 - 1, places=9)
+        # Indice de prix : 232 fin 2026-11 (base 100 fin 2010) ; dividendes réinvestis : 345.
+        self.assertAlmostEqual(100 * math.prod(1 + r for r in DATA["stoxx600"]), 232.4, delta=0.2)
+        self.assertAlmostEqual(100 * math.prod(1 + r for r in DATA["stoxx600Tr"]), 345.0, delta=0.1)
         self.assertEqual(DATA["exposure"]["A"], [1.0] * 191)
         self.assertAlmostEqual(sum(DATA["exposure"]["B"]) / 191, 0.44, places=2)  # fiche, p. 5
 
 
 class StrategiesTests(unittest.TestCase):
-    def test_statistiques_de_la_fiche(self):
+    def test_statistiques_du_moteur(self):
         a, b = summary("A")["stats"], summary("B")["stats"]
-        self.assertAlmostEqual(a["sharpe"], 1.03, delta=0.005)
-        self.assertAlmostEqual(b["sharpe"], 1.07, delta=0.005)
-        # B après correction du dividende (issue #18) : rendement 8,9 %/an, volatilité 7,7 %, max drawdown −13,5 %, bêta −0,02.
-        self.assertAlmostEqual(b["annualReturn"], 0.089, delta=0.0005)
+        self.assertAlmostEqual(a["sharpe"], 1.032, delta=0.005)
+        self.assertAlmostEqual(b["sharpe"], 1.069, delta=0.005)
+        # B : rendement 8,9 %/an, volatilité 7,7 %, max drawdown −13,5 %, bêta −0,02.
+        self.assertAlmostEqual(a["annualReturn"], 0.185, delta=0.0005)
+        self.assertAlmostEqual(b["annualReturn"], 0.0887, delta=0.0005)
         self.assertAlmostEqual(b["volatility"], 0.077, delta=0.0005)
         self.assertAlmostEqual(b["maxDrawdown"], -0.135, delta=0.001)
         self.assertAlmostEqual(b["beta"], -0.02, delta=0.005)
-        self.assertAlmostEqual(a["maxDrawdown"], -0.29, delta=0.005)  # fiche, p. 4 et 7
+        self.assertAlmostEqual(a["maxDrawdown"], -0.288, delta=0.001)
         self.assertAlmostEqual(a["totalCostPct"], 2.23, delta=0.005)
         self.assertAlmostEqual(b["totalCostPct"], 0.98, delta=0.005)
         self.assertEqual((a["walkForwardSharpe"], b["walkForwardSharpe"]), (0.40, 0.44))
@@ -71,7 +77,7 @@ class StrategiesTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["engine"], "daily-exact")
         self.assertEqual(body["returns"], DATA["returns"]["B"])
-        self.assertAlmostEqual(min(body["returns"]), -0.1114, delta=0.0005)  # juillet 2025, fiche p. 5
+        self.assertAlmostEqual(min(body["returns"]), -0.111, delta=0.0005)  # juillet 2025
         self.assertTrue(body["limits"])
 
 
@@ -91,18 +97,18 @@ class FraisTests(unittest.TestCase):
                 total = body["costs"]["total"]
                 self.assertAlmostEqual(total["eurPerYear"], total["pctPerYear"] / 100 * 100e6)
 
-    def test_sensibilites_de_la_fiche(self):
-        # Après correction du dividende : de 0 à 10 bps de spread, Sharpe de A 1,10 → 0,93 et de B 1,13 → 0,97.
-        for strategy_id, (at0, at10) in {"A": (1.10, 0.93), "B": (1.13, 0.97)}.items():
+    def test_sensibilites_du_moteur(self):
+        # Moteur exact : de 0 à 10 bps de spread, Sharpe de A 1,10 → 0,93 et de B 1,13 → 0,97.
+        for strategy_id, (at0, at10) in {"A": (1.099, 0.931), "B": (1.135, 0.969)}.items():
             with self.subTest(strategy=strategy_id):
                 self.assertAlmostEqual(cost(strategy_id, spread_bps=0)["sharpe"], at0, delta=0.006)
                 self.assertAlmostEqual(cost(strategy_id, spread_bps=10)["sharpe"], at10, delta=0.005)
         # Fiche p. 6 : à 3 bps, frais totaux 1,93 % (A) et 0,84 % (B).
         self.assertAlmostEqual(cost("A", spread_bps=3)["costs"]["total"]["pctPerYear"], 1.93, delta=0.006)
         self.assertAlmostEqual(cost("B", spread_bps=3)["costs"]["total"]["pctPerYear"], 0.84, delta=0.007)
-        # Fiche p. 6 : un repo à ESTER + 100 bps coûte 0,03 point de Sharpe à A.
+        # Moteur exact : un repo à ESTER + 100 bps coûte 0,035 point de Sharpe à A.
         drop = cost("A")["sharpe"] - cost("A", repo_bps=100)["sharpe"]
-        self.assertAlmostEqual(drop, 0.03, delta=0.006)
+        self.assertAlmostEqual(drop, 0.035, delta=0.006)
 
     def test_serie_nette_coherente_avec_les_frais(self):
         for strategy_id in ("A", "B"):
@@ -136,7 +142,6 @@ class ErreursTests(unittest.TestCase):
         for path in (
             "/api/strategies/C/series",
             "/api/strategies/beta1y.mom3m.eq.h0.w20-30-50.none/series",
-            "/api/strategies/A/positions",
             "/api/grid",
             "/api/strategies/A/inconnu",
             "/api/inconnu",
@@ -145,6 +150,77 @@ class ErreursTests(unittest.TestCase):
                 status, body = get(path)
                 self.assertEqual(status, 404)
                 self.assertTrue(body["error"])
+
+
+def positions(strategy_id, month):
+    status, body = get(f"/api/strategies/{strategy_id}/positions", f"month={month}")
+    assert status == 200, body
+    return body
+
+
+class PositionsTests(unittest.TestCase):
+    """Onglet Portefeuille (issue #10) : resultats/positions_v3.json, produit par export_positions_v3.py."""
+
+    def test_attribution_redonne_rets_v3(self):
+        for strategy_id in ("A", "B"):
+            _, series = get(f"/api/strategies/{strategy_id}/series")
+            a = series["attribution"]
+            for k, ret in enumerate(series["returns"]):
+                somme = a["long"][k] + a["short"][k] + a["hedge"][k] + a["riskFree"][k] - a["repo"][k] - a["costs"][k]
+                self.assertAlmostEqual(somme, ret, delta=1e-5, msg=f"{strategy_id} {series['months'][k]}")
+                self.assertAlmostEqual(a["returns"][k], ret, delta=1e-5)
+
+    def test_index_des_mois(self):
+        status, body = get("/api/strategies/B/positions")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["months"], DATA["months"])
+
+    def test_juillet_2025_abivax(self):
+        # Exemple de l'issue #10 : le short concentré sur Abivax explique la perte de A en juillet 2025.
+        p = positions("A", "2025-07")
+        self.assertEqual(p["rebalanceDate"], "2025-06-30")
+        abvx = next(h for h in p["holdings"] if h["ticker"] == "ABVX.PA")
+        self.assertEqual((abvx["side"], abvx["monthsHeld"]), ("short", 1))
+        self.assertAlmostEqual(abvx["weightPct"], 3.54, delta=0.005)
+        self.assertAlmostEqual(abvx["returnEur"], 8.64, delta=0.005)       # +864 %
+        self.assertAlmostEqual(abvx["contribution"], -0.2659, delta=5e-5)  # −26,6 points de capital
+        self.assertEqual(min(p["holdings"], key=lambda h: h["contribution"])["ticker"], "ABVX.PA")
+        self.assertIn({"ticker": "ABVX.PA", "side": "short"}, p["entered"])
+        # Somme des contributions de la jambe short = P&L short de l'attribution.
+        _, series = get("/api/strategies/A/series")
+        k = series["months"].index("2025-07")
+        shorts = sum(h["contribution"] for h in p["holdings"] if h["side"] == "short")
+        self.assertAlmostEqual(shorts, series["attribution"]["short"][k], delta=1e-4)
+        self.assertAlmostEqual(series["returns"][k], -0.24454, delta=1e-5)
+
+    def test_jambes_et_couverture(self):
+        for strategy_id, exposure in (("A", 1.0), ("B", 0.4214)):
+            p = positions(strategy_id, "2025-07")
+            s = p["summary"]
+            self.assertEqual(s["count"], 40)
+            self.assertEqual(sum(h["side"] == "long" for h in p["holdings"]), 20)
+            self.assertAlmostEqual(s["longPct"], exposure * 100, delta=0.01)
+            self.assertAlmostEqual(s["shortPct"], exposure * 100, delta=0.01)
+            self.assertAlmostEqual(s["netPct"], 0, delta=0.01)
+            self.assertTrue(all(h["weightPct"] <= 10 * exposure + 1e-6 for h in p["holdings"]), "plafond 10 % par titre")
+            self.assertEqual((p["hedge"]["beta"], p["hedge"]["kappa"]), (-0.8111, 1.1903))
+        self.assertAlmostEqual(positions("A", "2025-07")["hedge"]["notionalPct"], 96.542, delta=1e-3)
+
+    def test_entrees_sorties_et_anciennete(self):
+        premier = positions("A", "2011-01")
+        self.assertEqual((len(premier["entered"]), premier["exited"]), (40, []))
+        p = positions("A", "2025-07")
+        self.assertEqual(len(p["entered"]), len(p["exited"]))
+        avant = {h["ticker"]: h["side"] for h in positions("A", "2025-06")["holdings"]}
+        maintenant = {h["ticker"]: h["side"] for h in p["holdings"]}
+        self.assertEqual({m["ticker"] for m in p["entered"]}, {t for t, side in maintenant.items() if avant.get(t) != side})
+        self.assertEqual({m["ticker"] for m in p["exited"]}, {t for t, side in avant.items() if maintenant.get(t) != side})
+        for h in p["holdings"]:
+            self.assertEqual(h["monthsHeld"] == 1, h["ticker"] in {m["ticker"] for m in p["entered"]}, h["ticker"])
+
+    def test_erreurs(self):
+        self.assertEqual(get("/api/strategies/A/positions", "month=2030-01")[0], 404)
+        self.assertEqual(get("/api/strategies/A/positions", "month=juillet")[0], 400)
 
 
 class HttpEtExportTests(unittest.TestCase):
@@ -157,8 +233,11 @@ class HttpEtExportTests(unittest.TestCase):
                 folder = Path(tmp)
                 written = export_strategies(DATA, folder)
                 self.assertIn("strategies/B/costs.json", written)
+                self.assertIn("strategies/A/positions/2025-07.json", written)
                 for name in written:
                     route = "/api/" + name.removesuffix(".json")
+                    if "/positions/" in route:  # un fichier par mois ↔ ?month=
+                        route = route.replace("/positions/", "/positions?month=")
                     with urlopen(base + route, timeout=5) as response:
                         live = json.loads(response.read())
                     static = json.loads((folder / name).read_text(encoding="utf-8"))

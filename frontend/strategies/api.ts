@@ -1,5 +1,5 @@
 // Accès à l’API du moteur. Si l’API ne répond pas, bascule sur les données de démonstration (./demo).
-import type { CostsResponse, SeriesResponse, StrategiesResponse, StrategyId, UniverseResponse } from "../types.ts"
+import type { CostsResponse, PositionsResponse, SeriesResponse, StrategiesResponse, StrategyId, UniverseResponse } from "../types.ts"
 import { demoCosts, demoSeries, demoStrategies, demoUniverse } from "./demo/index.ts"
 
 /** live : API locale, recalcul possible ; prerecorded : JSON statiques du build ; demo : rets_v3.csv embarqué. */
@@ -48,6 +48,17 @@ export async function loadStrategies(): Promise<Loaded> {
   } catch {
     return { mode: "demo", strategies: demoStrategies(), series: { A: demoSeries("A"), B: demoSeries("B") }, universe: demoUniverse() }
   }
+}
+
+let shared: Promise<Loaded> | undefined
+/** Chargement unique, partagé par les onglets Stratégies et Portefeuille. */
+export const strategiesData = () => shared ??= loadStrategies()
+
+/** Positions d’un mois de détention : API locale, JSON statique du build, ou démo (positions_v3.json embarqué). */
+export async function loadPositions(mode: Mode, id: StrategyId, month: string, signal?: AbortSignal): Promise<PositionsResponse> {
+  if (mode === "demo") return (await import("./demo/positions.ts")).demoPositions(id, month)
+  if (mode === "prerecorded") return getJson<PositionsResponse>(`api/strategies/${id}/positions/${month}.json`, signal)
+  return getJson<PositionsResponse>(`api/strategies/${id}/positions?month=${encodeURIComponent(month)}`, signal)
 }
 
 export async function loadCosts(mode: Mode, id: StrategyId, params: CostParams, signal?: AbortSignal): Promise<CostsResponse> {

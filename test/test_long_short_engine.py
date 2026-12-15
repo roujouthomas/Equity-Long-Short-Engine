@@ -48,8 +48,8 @@ COLONNES_NOTEBOOK = ("long_pnl", "short_pnl", "repo", "tc", "hedge", "hedge_tc",
 TOL_RETS_V3 = 5e-6 + 1e-12
 TOL_ATTRIBUTION = 1e-9
 
-# Moteur en euros (convert_to_eur=True, issue #17), sur les données versionnées. Instantané repris le
-# 15 décembre 2026, après correction du double comptage du dividende (issue #18), avec ce module, identique au bit près au notebook réglé sur CONVERT_TO_EUR = True
+# Moteur en euros (convert_to_eur=True, issue #17), sur les données versionnées. Instantané pris le
+# 15 décembre 2026 avec ce module, dividende de l'indice corrigé (issue #18), identique au bit près au notebook réglé sur CONVERT_TO_EUR = True
 # (voir ModuleIdentiqueAuNotebook). Ces chiffres ne sont pas ceux de la fiche, qui est en devise locale.
 INSTANTANE_EUR = {
     "A": {"sharpe": 0.95345, "ret": 0.172736, "vol": 0.178796, "maxdd": -0.293036, "beta": -0.027058, "frais": 2.228126, "turnover": 29.427017},
@@ -83,12 +83,12 @@ class ModuleReproduitLaFiche(unittest.TestCase):
 
     def test_statistiques_a_et_b(self):
         for strat in ("A", "B"):
-            for cle, attendu in ref.FICHE_PERF[strat].items():
+            for cle, attendu in ref.REFERENCE_PERF[strat].items():
                 with self.subTest(strategie=strat, statistique=cle):
                     obtenu = float(self.res[strat]["stats"][cle])
                     self.assertAlmostEqual(
                         obtenu, attendu, delta=nr.TOL[cle],
-                        msg=f"{strat} : {nr.LIBELLES[cle]} du module = {obtenu:.6f}, fiche = {attendu} ({nr.PAGE[strat]} de "
+                        msg=f"{strat} : {nr.LIBELLES[cle]} du module = {obtenu:.6f}, référence = {attendu} (équivalent {nr.PAGE[strat]} de "
                             f"{ref.FICHE}), tolérance ±{nr.TOL[cle]:g}. Données : {DONNEES}, {ref.PROVENANCE}.")
 
     def test_frais_et_turnover(self):
@@ -113,9 +113,9 @@ class ModuleReproduitLaFiche(unittest.TestCase):
         for strat in ("A", "B"):
             r = self.res[strat]["result"].monthly["ret_total"].values
             with self.subTest(strategie=strat, grandeur="pire mois"):
-                self.assertAlmostEqual(float(r.min()), ref.FICHE_PIRE_MOIS[strat], delta=nr.TOL_PIRE_MOIS)
+                self.assertAlmostEqual(float(r.min()), ref.REFERENCE_PIRE_MOIS[strat], delta=nr.TOL_PIRE_MOIS)
             with self.subTest(strategie=strat, grandeur="valeur finale base 100"):
-                self.assertAlmostEqual(float(100 * np.prod(1 + r)), ref.FICHE_VALEUR_FINALE[strat], delta=nr.TOL_VALEUR_FINALE)
+                self.assertAlmostEqual(float(100 * np.prod(1 + r)), ref.REFERENCE_VALEUR_FINALE[strat], delta=nr.TOL_VALEUR_FINALE)
         self.assertAlmostEqual(self.res["B"]["meanExposure"], ref.FICHE_EXPOSITION_MOYENNE_B, delta=nr.TOL_EXPOSITION,
                                msg="exposition moyenne de B (facteur de la vol cible), fiche pages 4 et 5")
         self.assertEqual(self.res["A"]["meanExposure"], 1.0, "A n'a pas de règle de risque (fiche page 3)")

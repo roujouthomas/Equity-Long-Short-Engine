@@ -79,14 +79,15 @@ Format décidé dans l'issue #16. Le type `GridResponse` de `frontend/types.ts` 
 
 Le module moteur existe : [`long_short_stoxx600/engine/`](../long_short_stoxx600/engine/) (issue #7). Il donne les mêmes colonnes mensuelles que le notebook, au bit près, et retrouve la fiche (tests : `test/test_long_short_engine.py`). Il n'est pas encore branché sur l'API : il exige numpy et pandas, et la décision sur ces dépendances et sur les JSON pré-calculés est en cours (issue #15).
 
-En attendant, [`strategies.py`](strategies.py) sert A et B à partir de `long_short_stoxx600/resultats/rets_v3.csv` (moteur quotidien exact) et de la fiche (turnover, spread du future, Sharpe en validation glissante). Tests : `test/test_strategies_api.py`.
+En attendant, [`strategies.py`](strategies.py) sert A et B à partir de `long_short_stoxx600/resultats/rets_v3.csv` (moteur quotidien exact) et de la fiche (turnover, spread du future, Sharpe en validation glissante). Positions et attribution viennent de `long_short_stoxx600/resultats/positions_v3.json`, pré-calculé avec le module par `export_positions_v3.py` : le backend reste en Python standard. Relancer ce script après toute modification du moteur ou des données ; le backend refuse un fichier dont les mois diffèrent de `rets_v3.csv`. Tests : `test/test_strategies_api.py`.
 
 | Route | État |
 | --- | --- |
 | `/api/strategies`, `/api/strategies/{A,B}/series`, `/api/universe` (`available: false`) | servies |
-| `/api/strategies/{A,B}/costs` | servie. Spread = turnover × spread, réparti au prorata de l'exposition mensuelle (`B_f`) ; repo × exposition du mois. Retrouve les sensibilités de la fiche (p. 6). `index_div_pct` ≠ 3,5 renvoie `400` : il faut le notionnel de couverture du moteur. |
-| `/api/strategies/{A,B}/positions`, `/api/grid`, clé de candidat | `404`. Le module calcule déjà les poids, les contributions par titre et la couverture. Le format de `/api/grid` est fixé (issue #16) ; en attendant la route, l'onglet Paramètres lit `grille_v3.json`. |
-| `attribution` dans `series` | absente jusqu'au module moteur |
+| `/api/strategies/{A,B}/costs` | servie. Spread = turnover × spread, réparti au prorata de l'exposition mensuelle (`B_f`) ; repo × exposition du mois. Retrouve les sensibilités de la fiche (p. 6). `index_div_pct` ≠ 0 renvoie `400` : il faut le notionnel de couverture du moteur. |
+| `/api/strategies/{A,B}/positions[?month=]` | servies (`positions_v3.json`). Mois inconnu : `404` ; mois mal formé : `400`. `returnEur` est en devise locale tant que le moteur l'est (issue #17). `hedge.beta` est le bêta ex ante avant κ ; `hedge.notionalPct` est signé (positif = indice acheté) ; `exposure` = facteur de B. |
+| `attribution` dans `series` de A et B | servie (`positions_v3.json`), à 1e-5 près de `returns` (arrondi à 6 décimales) |
+| `/api/grid`, clé de candidat | `404` : `/api/grid` attend la décision sur le format (issue #16). |
 
 ## Hypothèses du moteur
 
@@ -104,9 +105,9 @@ Notebook v3, §1 et §21 ; module `long_short_stoxx600/engine/config.py`.
 - **Moteur.** A et B sont calculés avec le moteur quotidien exact (`engine: "daily-exact"`). Les autres candidats le sont en approximation mensuelle (`"monthly-approx"`), comme dans le notebook (§23). Le front affiche le moteur utilisé.
 - **Validation glissante.** `walkForwardSharpe` mesure la procédure de choix, pas un candidat isolé. Le front l'affiche à côté du Sharpe en échantillon de tout candidat choisi dans la grille : choisir parmi 38 304 candidats sur le même historique surestime le Sharpe.
 - **Attribution.** Pour chaque mois, `long + short + hedge + riskFree − repo − costs = returns` à 1e-9 près. Colonnes du module moteur : `long_pnl`, `short_pnl`, `hedge`, `rf_pnl`, `repo`, et `tc_rebal + trim_cost + hedge_tc`. `riskFree` est le taux sans risque crédité jour par jour sur la valeur du portefeuille (`rf_pnl`), et non le taux du mois (`rf`). Le spread des rognages au plafond est rapporté au capital de début de mois (`trim_cost`). Avec les colonnes `rf` et `tc` du notebook (§22), l'écart atteint 2,7e-4 par mois. Le test `test/test_long_short_engine.py` vérifie l'identité.
-- **Benchmark.** `stoxx600` est l'indice de prix. `stoxx600Tr` approche l'indice dividendes réinvestis par un ETF (`stoxx600_tr_etf` de `benchmark_monthly.csv.gz`). Le front dit lequel il utilise. Attention : aujourd'hui, `stoxx600` reprend la colonne `STOXX600` de `rets_v3.csv`, qui est en fait l'ETF dividendes réinvestis (issue #18).
+- **Benchmark.** `stoxx600` est l'indice de prix. `stoxx600Tr` approche l'indice dividendes réinvestis par un ETF (`stoxx600_tr_etf` de `benchmark_monthly.csv.gz`). La couverture et le bêta de A et B utilisent la version dividendes réinvestis : `index_div_pct`, dividende ajouté à l'indice, vaut donc 0. Le front dit lequel il utilise.
 - **Positions.** Le mois `AAAA-MM` est le mois de détention : les lignes sont fixées au rebalancement de la fin du mois précédent (`rebalanceDate`).
-- **Démo publiée.** Le build écrit en JSON statique `/api/strategies`, `/api/grid` et, pour A et B seulement, `series`, `costs` (scénario par défaut) et toutes les `positions`. Un autre candidat demande le backend local. Le front l'indique (`prerecorded`).
+- **Démo publiée.** Le build écrit en JSON statique `/api/strategies`, `/api/grid` et, pour A et B seulement, `series`, `costs` (scénario par défaut) et toutes les `positions` : `strategies/{A,B}/positions.json` (index) et `strategies/{A,B}/positions/AAAA-MM.json` (un fichier par mois, à la place de `?month=`). Un autre candidat demande le backend local. Le front l'indique (`prerecorded`).
 - **Profil client et rapport** (issue #11). Pas de route dédiée : le front assemble le rapport à partir des routes ci-dessus.
 
 ## Exemple
@@ -116,7 +117,7 @@ Notebook v3, §1 et §21 ; module `long_short_stoxx600/engine/config.py`.
 ```json
 {
   "source": { "provider": "Yahoo Finance", "extractedOn": "2026-12-09", "engine": "long_short_engine_v3.ipynb, §22" },
-  "units": { "weightPct": "% du capital", "returnEur": "rendement mensuel en EUR, décimal", "contribution": "décimal du capital" },
+  "units": { "weightPct": "% du capital", "returnEur": "rendement du mois, décimal, en devise locale (issue #17)", "contribution": "décimal du capital" },
   "limits": ["Univers actuel du STOXX 600 (biais du survivant)"],
   "strategy": "A",
   "month": "2025-07",

@@ -1,6 +1,6 @@
 # Long/short equity bêta-neutre sur le STOXX 600
 
-Projet de l'atelier de Centrale Marseille : deux stratégies long/short sur le STOXX 600, couvertes en bêta par un future sur l'indice, avec un short à ESTER + 40 bps et un spread de 4 bps. A maximise le Sharpe (1,20 en échantillon, après frais) ; B maximise le Sharpe avec un drawdown limité (Sharpe 1,23, max drawdown −13 %). En validation glissante, sans regard vers le futur, le Sharpe tombe à 0,42 et 0,50 ; l'univers est celui des titres actuels du STOXX 600 (biais du survivant).
+Projet de l'atelier de Centrale Marseille : deux stratégies long/short sur le STOXX 600, couvertes en bêta par un future sur l'indice, avec un short à ESTER + 40 bps et un spread de 4 bps. A maximise le Sharpe (1,03 en échantillon, après frais) ; B maximise le Sharpe avec un drawdown limité (Sharpe 1,07, max drawdown −14 %). En validation glissante, sans regard vers le futur, le Sharpe tombe à 0,40 et 0,44 ; l'univers est celui des titres actuels du STOXX 600 (biais du survivant).
 
 Tout le projet est dans [`long_short_stoxx600/`](long_short_stoxx600/) : notebooks d'extraction et de moteur, PDF des fiches des stratégies, résultats, tests et données de l'API. Voir son [README](long_short_stoxx600/README.md).
 

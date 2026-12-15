@@ -6,8 +6,8 @@ Deux stratégies (A : Sharpe ; B : Sharpe avec drawdown limité), paramètres fi
 | --- | --- |
 | `notebooks/` | `stoxx600_extraction_v4.ipynb` (extraction des données) et `long_short_engine_v3.ipynb` (moteur, sections 21 à 29) |
 | `engine/` | Module Python du moteur (sections 21 à 26 du notebook), sans état global, testé contre la fiche et le notebook (`test/test_long_short_engine.py`) ; exige numpy et pandas (issue #15) |
-| `fiche/` | PDF des fiches descriptives de A et B (frais, robustesse, hypothèses) |
-| `resultats/` | `rets_v3.csv` (rendements mensuels de A et B, unités : rendement mensuel en décimal), graphiques et leur script |
+| `fiche/` | PDF des fiches descriptives de A et B (frais, robustesse, hypothèses). **Performances périmées** : la fiche du 13 décembre 2026 compte deux fois le dividende de l'indice, voir [`docs/historique.md`](docs/historique.md#correction-du-14-décembre-2026--dividende-de-lindice) |
+| `resultats/` | `rets_v3.csv` (rendements mensuels en décimal de A, de B, du STOXX 600 dividendes réinvestis, colonne `STOXX600`, et de l'indice de prix, colonne `STOXX600_PRIX`), graphiques et leur script |
 | `docs/` | [`historique.md`](docs/historique.md) : parcours du projet, de la v1 aux stratégies finales, avec sources et questions ouvertes |
 | `tests/` | Tests du moteur et données synthétiques |
 | `data/` | CSV réels d'entrée du moteur (extraction Yahoo Finance du 9 décembre 2026 : `prices_close`, `metrics_quarterly`, `risk_free`, `universe`, `benchmark_monthly`), compressés en gzip, versionnés à la demande du propriétaire ; mode d'emploi dans `data/README.md` |
@@ -40,11 +40,11 @@ Le notebook versionné n'a pas de sorties enregistrées. Les résultats chiffré
 
 ## Limites
 
-- **Chiffres en échantillon optimistes.** Les paramètres ont été choisis parmi 9 576 candidats sur l'historique qui les évalue. En validation glissante, le Sharpe tombe à 0,42 (A) et 0,50 (B), d'après la fiche, p. 7. Ces valeurs sont à reconfirmer en relançant le notebook.
-- **Biais du survivant.** L'univers est la composition actuelle du STOXX 600. Un portefeuille équipondéré de cet univers rend 14,5 %/an, contre 8,1 %/an pour le STOXX 600 de la fiche (fiche, p. 7), qui est en fait la série dividendes réinvestis (voir « Indice de référence »).
-- **Un seul titre shorté.** Le pire mois de A, −24,2 % en juillet 2025 (`resultats/rets_v3.csv`), vient d'un seul titre shorté selon la fiche (p. 3). Il n'y a ni stop-loss sur les shorts ni coût d'emprunt par titre.
+- **Chiffres en échantillon optimistes.** Les paramètres ont été choisis parmi 9 576 candidats sur l'historique qui les évalue. En validation glissante, le Sharpe tombe à 0,40 (A) et 0,44 (B), d'après le notebook v3 (§24) relancé le 14 décembre 2026.
+- **Biais du survivant.** L'univers est la composition actuelle du STOXX 600. Un portefeuille équipondéré de cet univers rend 14,5 %/an, contre 8,1 %/an pour le STOXX 600 dividendes réinvestis (fiche, p. 7, qui l'appelle à tort indice de prix).
+- **Un seul titre shorté.** Le pire mois de A, −24,5 % en juillet 2025 (`resultats/rets_v3.csv`), vient d'un seul titre shorté selon la fiche (p. 3). Il n'y a ni stop-loss sur les shorts ni coût d'emprunt par titre.
 - **Devise.** Le propriétaire a décidé le 14 décembre 2026 que tous les rendements sont en euros, titre par titre (convertis en EUR, sans couverture).
   - Le notebook versionné est pourtant réglé sur `CONVERT_TO_EUR = False`.
   - Le fichier de change qu'il lit, `benchmark_monthly.csv`, est désormais dans le dépôt (`data/stoxx600_extraction/benchmark_monthly.csv.gz`).
-  - Vérification faite avec le module moteur : `rets_v3.csv` et les Sharpe 1,03 / 1,07 (après correction de l'issue #18) sont en **devise locale**. Avec la conversion en euros, on obtient 0,95 / 0,97. Décision à prendre : issue #17.
-- **Indice de référence.** La série appelée « STOXX 600 (prix) » dans la fiche et dans `rets_v3.csv` (8,1 %/an) est en fait l'ETF dividendes réinvestis (`ret_stoxx600`). L'indice de prix rend 5,4 %/an. **Corrigé le 15 décembre 2026 (issue #18)** : la couverture n'ajoute plus les 3,5 %/an de dividende quand la référence est l'ETF dividendes réinvestis ; ce double comptage gonflait A et B (Sharpe 1,20 et 1,23 avant, 1,03 et 1,07 après).
+  - Les chiffres actuels (`rets_v3.csv`, Sharpe 1,03 / 1,07) sont en **devise locale**, comme les anciens (1,20 / 1,23) : vérifié avec le module moteur et en relançant le notebook. Décision à prendre : issue #17.
+- **Indice de référence.** La colonne `STOXX600` de `rets_v3.csv` (8,1 %/an) est l'ETF dividendes réinvestis (`ret_stoxx600`) ; l'indice de prix, colonne `STOXX600_PRIX`, rend 5,4 %/an. La couverture n'ajoute plus de dividende à l'ETF (issue #18, corrigé le 14 décembre 2026).

@@ -169,7 +169,7 @@ export type SeriesResponse = ApiEnvelope & {
   drawdown?: number[]
   rollingBeta36m?: (number | null)[]
   calendarYears?: { year: number; strategy: number; stoxx600: number }[]
-  /** STOXX 600 indice de prix, rendements mensuels en décimal. */
+  /** STOXX 600 indice de prix (hors dividendes), rendements mensuels en décimal. */
   stoxx600: number[]
   /** Taux sans risque (ESTER), rendement mensuel en décimal. */
   riskFree: number[]
@@ -179,6 +179,7 @@ export type CostLine = { pctPerYear: number; eurPerYear: number }
 
 export type CostsResponse = ApiEnvelope & {
   strategy: StrategyRef
+  /** indexDivPct : dividende ajouté à l’indice de couverture, 0 si la série est déjà dividendes réinvestis. */
   params: { spreadBps: number; repoBps: number; indexDivPct: number; capitalEur: number }
   costs: { spread: CostLine; repoMargin: CostLine; repoEster: CostLine; hedge: CostLine; total: CostLine }
   /** Turnover des jambes, multiple du capital par an (achats + ventes). */
@@ -331,7 +332,7 @@ export type Holding = {
   /** Score total (z-score) et score de chaque pilier. */
   score: number
   pillarScores: { lowRisk: number; dividendYield: number; momentum: number }
-  /** Rendement du titre sur le mois de détention, en EUR, décimal. */
+  /** Rendement du titre sur le mois de détention, décimal. En devise locale tant que le moteur l’est (issue #17). */
   returnEur: number
   /** Contribution au rendement du portefeuille, décimal du capital (négative si un short monte). */
   contribution: number
@@ -349,12 +350,14 @@ export type PositionsResponse = ApiEnvelope & {
   entered: { ticker: string; side: "long" | "short" }[]
   exited: { ticker: string; side: "long" | "short" }[]
   hedge: {
-    /** Bêta du portefeuille avant couverture et coefficient κ appliqué. */
+    /** Bêta ex ante du portefeuille avant couverture (avant κ) et coefficient κ appliqué. */
     beta: number
     kappa: number
-    /** Notionnel du future vendu, en % du capital. */
+    /** Notionnel du future en % du capital : positif = indice acheté, négatif = vendu. */
     notionalPct: number
   }
+  /** Exposition des jambes en multiple du capital : 1 pour A, facteur de la vol cible pour B. */
+  exposure?: number
   summary: { longPct: number; shortPct: number; grossPct: number; netPct: number; count: number }
 }
 

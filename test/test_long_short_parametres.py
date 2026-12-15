@@ -52,7 +52,8 @@ PARAMETRES_FIGES = {
     "SPIKE_MOVE": 1.5,
     "SPIKE_OBS": 7,
     "SPIKE_REVERT": 0.25,
-    # coûts (fiche p. 9 : ESTER + 40 bps, spread 4 bps, future 1 bp, dividende de l'indice 3,5 %)
+    # coûts (fiche p. 9 : ESTER + 40 bps, spread 4 bps, future 1 bp, dividende de l'indice 3,5 %,
+    # ajouté seulement si la série de l'indice est en prix)
     "REPO_BPS": 40.0,
     "REPO_ADD_RF": True,
     "FIN_TC_BPS": 4.0,

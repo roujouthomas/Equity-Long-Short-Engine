@@ -1,7 +1,8 @@
 // DONNÉES DE DÉMONSTRATION — à retirer quand l’API du moteur (agent-backend/moteur-api) est fusionnée.
 // Pour les retirer : supprimer ce dossier et l’import de `loadDemo` dans ../api.ts.
 // Séries : long_short_stoxx600/resultats/rets_v3.csv. Frais et turnover : fiche PDF, page 5 et 6
-// (scénario par défaut : spread 4 bps, repo ESTER + 40 bps, dividende de l’indice 3,5 %/an).
+// (scénario par défaut : spread 4 bps, repo ESTER + 40 bps, aucun dividende ajouté à l’indice, déjà dividendes réinvestis).
+// Sharpe en validation glissante : notebook v3, section 24, relancé le 14 décembre 2026.
 import csv from "../../../long_short_stoxx600/resultats/rets_v3.csv?raw"
 import type {
   ApiEnvelope, CostsResponse, SeriesResponse, StrategiesResponse, StrategyId, StrategyParams, UniverseResponse,
@@ -64,7 +65,8 @@ export function demoSeries(id: StrategyId): SeriesResponse {
     months: table.months,
     returns: returnsOf(id),
     rollingBeta36m: rollingBeta(returnsOf(id), table.STOXX600, table.RF),
-    stoxx600: table.STOXX600,
+    stoxx600: table.STOXX600_PRIX,
+    stoxx600Tr: table.STOXX600,
     riskFree: table.RF,
   }
 }

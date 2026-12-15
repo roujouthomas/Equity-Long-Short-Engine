@@ -40,30 +40,26 @@ PROVENANCE = "données Yahoo Finance extraites le 9 décembre 2026, moteur long_
 ENV_DONNEES_MOTEUR = "LS_STOXX600_DONNEES_MOTEUR"
 
 # ---------------------------------------------------------------------------
-# Chiffres de la fiche, recalculés après correction du double comptage du dividende (issue #18)
-# (moteur quotidien exact, après frais, 2011-01 -> 2026-11). Le PDF versionné porte encore les
-# anciens chiffres (A 1,20 ; B 1,23) : il est à régénérer.
+# Chiffres de référence (moteur quotidien exact, après frais, 2011-01 -> 2026-11)
 # ---------------------------------------------------------------------------
-# Les valeurs sont recopiées telles qu'imprimées, converties en décimal.
-FICHE_PERF = {
-    # page 1 (tableau du résumé), reprise page 3 (fiche A, « Performance »)
+# Frais, turnover, exposition : recopiés de la fiche PDF. Performance de A et B : notebook v3
+# relancé le 14 décembre 2026 après correction du dividende de l'indice, compté deux fois dans la
+# fiche du 13 décembre (A 22,0 %/an et Sharpe 1,20 ; B 10,3 % et 1,23 avant correction).
+REFERENCE_PERF = {
     "A": {"sharpe": 1.032, "ret": 0.185, "vol": 0.175, "maxdd": -0.288, "beta": -0.05},
-    # page 1 (tableau du résumé), reprise page 5 (fiche B, « Performance »)
     "B": {"sharpe": 1.069, "ret": 0.089, "vol": 0.077, "maxdd": -0.135, "beta": -0.02},
-    # page 1, colonne STOXX 600 (prix) : sert de contrôle de la série d'indice
+    # page 1, colonne « STOXX 600 (prix) », en réalité dividendes réinvestis (ETF) : contrôle de la série d'indice
     "STOXX600": {"sharpe": 0.61, "ret": 0.081, "vol": 0.132, "maxdd": -0.230},
 }
-# Le Sharpe est imprimé 1,20 et 1,23 dans la fiche (page 1) ; la valeur à trois
-# décimales (1,201 et 1,231) est celle du moteur (section 25 du notebook).
 
 # page 5 (tableau « Frais annuels », ligne « Frais totaux »), en % du capital par an
-FICHE_FRAIS = {"A": 2.23, "B": 0.97}
+FICHE_FRAIS = {"A": 2.23, "B": 0.97}  # B : 0,98 dans la fiche, 0,974 après correction
 # page 1 et page 6 (« Turnover des jambes »), en multiple du capital par an
 FICHE_TURNOVER = {"A": 29.4, "B": 13.1}
-# page 3 et page 5 : pire mois (rendement mensuel total, décimal)
-FICHE_PIRE_MOIS = {"A": -0.2445, "B": -0.1114}
-# page 2 (graphique) : valeur finale du portefeuille, base 100
-FICHE_VALEUR_FINALE = {"A": 1488, "B": 387, "STOXX600": 345}
+# pire mois, juillet 2025 (rendement mensuel total, décimal)
+REFERENCE_PIRE_MOIS = {"A": -0.2445, "B": -0.1114}
+# valeur finale du portefeuille, base 100 (STOXX600 : dividendes réinvestis ; STOXX600_PRIX : indice de prix)
+REFERENCE_VALEUR_FINALE = {"A": 1488, "B": 387, "STOXX600": 345, "STOXX600_PRIX": 232}
 # page 4 (fiche B) et page 5 (« Limites ») : exposition moyenne de B = 44 % du capital
 FICHE_EXPOSITION_MOYENNE_B = 0.44
 # page 5 (« Frais annuels ») : taux sans risque moyen crédité sur le capital, 0,61 %/an
@@ -88,7 +84,7 @@ CONFIG_B = dict(CONFIG_A, ovl=("vol", {"target": 0.06}))
 # Statistiques à partir de rets_v3.csv (bibliothèque standard)
 # ---------------------------------------------------------------------------
 def lire_rets_v3(path=RETS_V3):
-    """Lit rets_v3.csv : date (AAAA-MM), A, B, STOXX600, RF, B_f ; rendements mensuels en décimal."""
+    """Lit rets_v3.csv : date (AAAA-MM), A, B, STOXX600 (dividendes réinvestis), RF, B_f, STOXX600_PRIX ; rendements mensuels en décimal."""
     with open(path, newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     cols = {k: [float(r[k]) for r in rows] for k in rows[0] if k != "date"}
