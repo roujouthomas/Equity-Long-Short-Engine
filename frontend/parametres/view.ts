@@ -138,7 +138,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
         <section class="panel use-panel" aria-labelledby="use-title">
           <header class="panel-header panel-heading"><h2 id="use-title">Utiliser ce candidat</h2></header>
           <p class="small">Clé : <code id="cand-key"></code></p>
-          <p class="muted small">Le candidat choisi est transmis aux autres onglets (Stratégies, portefeuille, rapport client).</p>
+          <p class="muted small">Le candidat choisi est enregistré pour les autres onglets ; l’onglet Stratégies le reprend déjà.</p>
           <div class="use-row"><button type="button" id="use" class="primary">Choisir ce candidat</button><span id="use-status" role="status"></span></div>
         </section>
       </div>
@@ -149,7 +149,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
             <li><strong>Validation glissante.</strong> En re-choisissant les paramètres chaque année avec le seul passé, le Sharpe tombe à ${num(grid.walkForward.A.sharpe)} (A) et ${num(grid.walkForward.B.sharpe)} (B), contre ${num(grid.walkForward.A.inSampleSharpeSameMonths)} et ${num(grid.walkForward.B.inSampleSharpeSameMonths)} en échantillon sur les mêmes ${grid.walkForward.A.months} mois. Elle n’est calculée que pour A et B.</li>
             <li><strong>Préférez un plateau à un pic.</strong> Un bon candidat garde un Sharpe proche quand on bouge un poids de ${bounds.step} points (voisins) et sur les deux moitiés de la période.</li>
             <li><strong>Biais du survivant.</strong> L’univers est la composition actuelle du STOXX 600.</li>
-            <li><strong>Deux moteurs.</strong> La grille est en approximation mensuelle, au plafond de ${num(grid.rules.maxWeightPct, 0)} % : A et B y ont un Sharpe de ${num(grid.candidates.sharpe[grid.selected.A]!)} et ${num(grid.candidates.sharpe[grid.selected.B]!)}. Pour A et B, l’onglet affiche le moteur quotidien exact de la fiche (${grid.dailyExact ? `${num(grid.dailyExact.stats.A[grid.dailyExact.capsPct.indexOf(grid.dailyExact.referenceCapPct)]?.sharpe ?? NaN)} et ${num(grid.dailyExact.stats.B[grid.dailyExact.capsPct.indexOf(grid.dailyExact.referenceCapPct)]?.sharpe ?? NaN)}` : "1,20 et 1,23"}), seul calculé pour les autres plafonds.</li>
+            <li><strong>Deux moteurs.</strong> La grille est en approximation mensuelle, au plafond de ${num(grid.rules.maxWeightPct, 0)} % : A et B y ont un Sharpe de ${num(grid.candidates.sharpe[grid.selected.A]!)} et ${num(grid.candidates.sharpe[grid.selected.B]!)}. Pour A et B, l’onglet affiche le moteur quotidien exact de la fiche (${grid.dailyExact ? `${num(grid.dailyExact.stats.A[grid.dailyExact.capsPct.indexOf(grid.dailyExact.referenceCapPct)]?.sharpe ?? NaN)} et ${num(grid.dailyExact.stats.B[grid.dailyExact.capsPct.indexOf(grid.dailyExact.referenceCapPct)]?.sharpe ?? NaN)}` : "voir la fiche"}), seul calculé pour les autres plafonds.</li>
           </ul>
         </details>
       </aside>

@@ -3,7 +3,7 @@
 La grille (export_grille_v3.py) est en approximation mensuelle, avec un plafond de 10 % par titre.
 Ce script simule A et B avec le module moteur (long_short_stoxx600/engine, identique au notebook v3)
 pour plusieurs plafonds, et écrit le bloc `dailyExact` de GridResponse (frontend/types.ts).
-À 10 %, il retrouve la fiche : Sharpe 1,20 (A) et 1,23 (B).
+À 10 %, il retrouve la fiche : Sharpe 1,03 (A) et 1,07 (B).
 
 Usage (numpy et pandas requis, comme le module moteur) :
     python3 long_short_stoxx600/resultats/export_plafonds_v3.py
