@@ -41,8 +41,7 @@ ENV_DONNEES_MOTEUR = "LS_STOXX600_DONNEES_MOTEUR"
 
 # ---------------------------------------------------------------------------
 # Chiffres de la fiche, recalculés après correction du double comptage du dividende (issue #18)
-# (moteur quotidien exact, après frais, 2011-01 -> 2026-11). Le PDF versionné porte encore les
-# anciens chiffres (A 1,20 ; B 1,23) : il est à régénérer.
+# (moteur quotidien exact, après frais, 2011-01 -> 2026-11). La fiche PDF a été régénérée le 15 décembre 2026.
 # ---------------------------------------------------------------------------
 # Les valeurs sont recopiées telles qu'imprimées, converties en décimal.
 FICHE_PERF = {

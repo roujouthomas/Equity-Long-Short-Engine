@@ -39,7 +39,7 @@ b.annotate("nov. 2020 : rotation vaccin, A −18 %", xy=(pd.Timestamp("2020-11-3
            fontsize=8.8, color=INK2, arrowprops=dict(arrowstyle="-", color="#8a8f98", lw=0.8))
 b.set_xlim(t0, d.index[-1] + pd.Timedelta(days=330))
 fig.text(0.01, 0.005, "Rendements totaux mensuels du moteur quotidien exact, ESTER + 40 bps sur le short, spread 4 bps par notionnel acheté ou vendu, couverture par l'indice incluse.\n"
-         "STOXX 600 en indice de prix (hors dividendes). Univers = titres actuellement dans le STOXX 600 (biais de survie). Paramètres choisis sur tout l'historique : résultat optimiste.", fontsize=8.2, color=INK2)
+         "STOXX 600 : ETF dividendes réinvestis. Univers = titres actuellement dans le STOXX 600 (biais de survie). Paramètres choisis sur tout l'historique : résultat optimiste.", fontsize=8.2, color=INK2)
 plt.tight_layout(rect=(0, 0.035, 1, 1)); plt.savefig("graphique_1_valeur_et_drawdown.png", dpi=160); plt.close()
 
 # ---- Figure 2 : rendement annuel + bêta glissant

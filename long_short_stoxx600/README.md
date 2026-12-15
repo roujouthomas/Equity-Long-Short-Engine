@@ -12,7 +12,7 @@ Deux stratégies (A : Sharpe ; B : Sharpe avec drawdown limité), paramètres fi
 | `tests/` | Tests du moteur et données synthétiques |
 | `data/` | CSV réels d'entrée du moteur (extraction Yahoo Finance du 9 décembre 2026 : `prices_close`, `metrics_quarterly`, `risk_free`, `universe`, `benchmark_monthly`), compressés en gzip, versionnés à la demande du propriétaire ; mode d'emploi dans `data/README.md` |
 
-Résultats en échantillon, après frais : A Sharpe 1,03 ; B Sharpe 1,07 (corrigés du double comptage du dividende de la couverture, issue #18 ; la fiche PDF porte encore 1,20 et 1,23). Validation glissante sans regard vers le futur : 0,40 et 0,44. Univers = titres actuels du STOXX 600 (biais du survivant). Détails dans la fiche.
+Résultats en échantillon, après frais : A Sharpe 1,03 ; B Sharpe 1,07 (corrigés du double comptage du dividende de la couverture, issue #18 ; fiche régénérée le 15 décembre 2026). Validation glissante sans regard vers le futur : 0,40 et 0,44. Univers = titres actuels du STOXX 600 (biais du survivant). Détails dans la fiche.
 
 ## Module moteur
 
@@ -24,7 +24,7 @@ res.monthly["ret_total"]      # rendements mensuels nets, en décimal
 summary(eng, B)["costsPct"]   # frais par poste, en % du capital par an
 ```
 
-Sur les données versionnées, le module donne les mêmes colonnes mensuelles que le notebook, au bit près. Après correction de l'issue #18, il donne : Sharpe 1,032 (A) et 1,069 (B), frais 2,23 % et 0,97 %/an, turnover 29,4 et 13,1 × le capital (la fiche PDF, antérieure à la correction, indique 1,201 et 1,231). Par défaut, il calcule en devise locale, comme le notebook versionné. `EngineConfig(convert_to_eur=True)` convertit chaque titre en euros sans couverture : le Sharpe passe alors à 0,95 (A) et 0,97 (B) (issue #17). Hypothèses : `engine/config.py` et `backend/API.md`.
+Sur les données versionnées, le module donne les mêmes colonnes mensuelles que le notebook, au bit près. Après correction de l'issue #18, il donne : Sharpe 1,032 (A) et 1,069 (B), frais 2,23 % et 0,97 %/an, turnover 29,4 et 13,1 × le capital (avant la correction : 1,201 et 1,231). Par défaut, il calcule en devise locale, comme le notebook versionné. `EngineConfig(convert_to_eur=True)` convertit chaque titre en euros sans couverture : le Sharpe passe alors à 0,95 (A) et 0,97 (B) (issue #17). Hypothèses : `engine/config.py` et `backend/API.md`.
 
 ## Parcours
 
