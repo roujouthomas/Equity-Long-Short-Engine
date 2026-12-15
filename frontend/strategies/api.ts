@@ -10,7 +10,7 @@ export type CostParams = { spreadBps: number; repoBps: number; indexDivPct: numb
 export const costBounds = {
   spreadBps: { min: 0, max: 10, step: 0.5, initial: 4 },
   repoBps: { min: 30, max: 100, step: 5, initial: 40 },
-  indexDivPct: { min: 0, max: 6, step: 0.1, initial: 3.5 },
+  indexDivPct: { min: 0, max: 6, step: 0.1, initial: 0 },
 } as const
 
 const url = (path: string) => new URL(path, document.baseURI)

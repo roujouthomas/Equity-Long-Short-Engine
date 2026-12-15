@@ -3,7 +3,7 @@
 Trois groupes de tests :
 1. PerformanceRetsV3 : Sharpe, rendement, volatilité, max drawdown, bêta, pire mois,
    valeur finale, recalculés depuis resultats/rets_v3.csv (bibliothèque standard
-   seulement) et comparés aux chiffres de la fiche PDF.
+   seulement) et comparés aux chiffres de référence du moteur.
 2. FraisTurnoverDonneesReelles : frais totaux et turnover, recalculés en relançant le
    moteur quotidien exact du notebook sur les CSV réels ; saute proprement si numpy,
    pandas ou les CSV réels au format du moteur sont absents.
@@ -27,21 +27,21 @@ import long_short_reference as ref
 
 # --- Tolérances (justification) ---------------------------------------------------
 # La fiche imprime ses chiffres arrondis : rendement, volatilité et max drawdown à
-# 0,1 point de % près (22,0 %), le bêta à 0,01 près, les frais à 0,01 % près, le
+# 0,1 point de % près (18,5 %), le bêta à 0,01 près, les frais à 0,01 % près, le
 # turnover à 0,1 près. Un recalcul juste peut donc s'écarter du chiffre imprimé
 # d'une demi-unité du dernier chiffre affiché. On ajoute une petite marge pour
 # l'arrondi de rets_v3.csv, dont les rendements mensuels sont écrits à 5 décimales
 # (erreur <= 5e-6 par mois, soit moins de 1e-4 sur un chiffre annualisé).
 MARGE_CSV = 1e-4
 TOL = {
-    "sharpe": 0.0005 + 0.0005,  # Sharpe de référence à 3 décimales (1,201 ; 1,231)
-    "ret": 0.0005 + MARGE_CSV,  # 22,0 % : demi-unité de 0,1 point de %
+    "sharpe": 0.0005 + 0.0005,  # Sharpe de référence à 3 décimales (1,032 ; 1,069)
+    "ret": 0.0005 + MARGE_CSV,  # 18,5 % : demi-unité de 0,1 point de %
     "vol": 0.0005 + MARGE_CSV,
     "maxdd": 0.0005 + MARGE_CSV,
     "beta": 0.005 + MARGE_CSV,  # −0,05 : demi-unité de 0,01
 }
 TOL_SHARPE_INDICE = 0.005 + MARGE_CSV  # Sharpe du STOXX 600 imprimé à 2 décimales (0,61)
-TOL_PIRE_MOIS = 0.0005 + 5e-6  # −24,2 % : demi-unité de 0,1 point, plus l'arrondi d'un seul mois du CSV
+TOL_PIRE_MOIS = 0.0005 + 5e-6  # −24,45 % : demi-unité de 0,1 point, plus l'arrondi d'un seul mois du CSV
 TOL_VALEUR_FINALE = 0.5 + 0.5  # base 100, affichée à l'unité sur le graphique de la page 2 ; marge CSV ~0,5
 TOL_EXPOSITION = 0.005  # 44 % : demi-unité de 1 point de %
 TOL_RF = 0.00005  # 0,61 %/an : demi-unité de 0,01 point de %
@@ -55,7 +55,7 @@ LIBELLES = {
     "maxdd": "max drawdown (décimal)",
     "beta": "bêta réalisé contre le STOXX 600",
 }
-PAGE = {"A": "page 1 et page 3", "B": "page 1 et page 5", "STOXX600": "page 1"}
+PAGE = {"A": "page 1 et page 3", "B": "page 1 et page 5", "STOXX600": "page 1", "STOXX600_PRIX": "page 1"}
 
 NUMPY_PANDAS = all(importlib.util.find_spec(m) is not None for m in ("numpy", "pandas", "matplotlib"))
 MSG_NUMPY = (
@@ -66,17 +66,17 @@ MSG_NUMPY = (
 
 @unittest.skipUnless(ref.RETS_V3.is_file(), f"{ref.RETS_V3} absent : rendements mensuels de A et B introuvables")
 class PerformanceRetsV3(unittest.TestCase):
-    """Chiffres de la fiche recalculés depuis rets_v3.csv (rendements mensuels du moteur exact)."""
+    """Chiffres de référence recalculés depuis rets_v3.csv (rendements mensuels du moteur exact)."""
 
     @classmethod
     def setUpClass(cls):
         cls.cols = ref.lire_rets_v3()
-        cls.stats = {k: ref.stats(cls.cols[k], cls.cols["RF"], cls.cols["STOXX600"]) for k in ("A", "B", "STOXX600")}
+        cls.stats = {k: ref.stats(cls.cols[k], cls.cols["RF"], cls.cols["STOXX600"]) for k in ("A", "B", "STOXX600", "STOXX600_PRIX")}
 
     def msg(self, strat, cle, obtenu, attendu, tol, page=None):
         return (
-            f"{strat} : {LIBELLES.get(cle, cle)} recalculé = {obtenu:.6f}, fiche = {attendu} "
-            f"({page or PAGE[strat]} de {ref.FICHE}), tolérance ±{tol:g}. "
+            f"{strat} : {LIBELLES.get(cle, cle)} recalculé = {obtenu:.6f}, référence = {attendu} "
+            f"(équivalent {page or PAGE[strat]} de la fiche), tolérance ±{tol:g}. "
             f"Source : resultats/rets_v3.csv, rendements mensuels en décimal, {ref.PROVENANCE}."
         )
 
@@ -91,21 +91,21 @@ class PerformanceRetsV3(unittest.TestCase):
 
     def test_strategies_a_et_b(self):
         for strat in ("A", "B"):
-            for cle, attendu in ref.FICHE_PERF[strat].items():
+            for cle, attendu in ref.REFERENCE_PERF[strat].items():
                 with self.subTest(strategie=strat, statistique=cle):
                     obtenu = self.stats[strat][cle]
                     self.assertAlmostEqual(obtenu, attendu, delta=TOL[cle], msg=self.msg(strat, cle, obtenu, attendu, TOL[cle]))
 
     def test_indice_stoxx600(self):
-        # contrôle de la série d'indice (indice de prix, hors dividendes) et du taux sans risque
-        for cle, attendu in ref.FICHE_PERF["STOXX600"].items():
+        # contrôle de la série d'indice (STOXX600 = ETF dividendes réinvestis) et du taux sans risque
+        for cle, attendu in ref.REFERENCE_PERF["STOXX600"].items():
             tol = TOL_SHARPE_INDICE if cle == "sharpe" else TOL[cle]
             with self.subTest(statistique=cle):
                 obtenu = self.stats["STOXX600"][cle]
                 self.assertAlmostEqual(obtenu, attendu, delta=tol, msg=self.msg("STOXX600", cle, obtenu, attendu, tol))
 
     def test_pire_mois(self):
-        for strat, attendu in ref.FICHE_PIRE_MOIS.items():
+        for strat, attendu in ref.REFERENCE_PIRE_MOIS.items():
             with self.subTest(strategie=strat):
                 obtenu = self.stats[strat]["pire_mois"]
                 page = "page 3" if strat == "A" else "page 5"
@@ -115,7 +115,7 @@ class PerformanceRetsV3(unittest.TestCase):
                 )
 
     def test_valeur_finale_base_100(self):
-        for strat, attendu in ref.FICHE_VALEUR_FINALE.items():
+        for strat, attendu in ref.REFERENCE_VALEUR_FINALE.items():
             with self.subTest(strategie=strat):
                 obtenu = self.stats[strat]["valeur_finale"]
                 self.assertAlmostEqual(
@@ -190,28 +190,29 @@ class FraisTurnoverDonneesReelles(unittest.TestCase):
                         f"(pages 1 et 6), tolérance ±{TOL_TURNOVER}. Données : {self.dossier}, {ref.PROVENANCE}.",
                 )
 
-    def test_moteur_reproduit_la_fiche(self):
+    def test_moteur_reproduit_la_reference(self):
         for strat in ("A", "B"):
-            for cle, attendu in ref.FICHE_PERF[strat].items():
+            for cle, attendu in ref.REFERENCE_PERF[strat].items():
                 with self.subTest(strategie=strat, statistique=cle):
                     obtenu = float(self.res[strat]["stats"][cle])
                     self.assertAlmostEqual(
                         obtenu, attendu, delta=TOL[cle],
-                        msg=f"{strat} : {LIBELLES[cle]} du moteur = {obtenu:.6f}, fiche = {attendu} ({PAGE[strat]}), "
+                        msg=f"{strat} : {LIBELLES[cle]} du moteur = {obtenu:.6f}, référence = {attendu} ({PAGE[strat]}), "
                             f"tolérance ±{TOL[cle]:g}. Données : {self.dossier}.",
                     )
 
 
 # Instantané du moteur sur les données synthétiques (tests/testdata_synthetique.tar.gz),
-# pris le 14 décembre 2026 sur main (0840ea7) avec CONFIG_A et CONFIG_B. Ces chiffres
+# pris le 14 décembre 2026 avec CONFIG_A et CONFIG_B, après correction du dividende de l'indice
+# (il change le coefficient de couverture, donc très légèrement le turnover). Ces chiffres
 # ne viennent pas de la fiche : ils servent à détecter tout changement du calcul des
 # frais et du turnover quand les données réelles ne sont pas là. Frais et composantes
 # en % du capital par an, turnover en multiple du capital par an.
 INSTANTANE_SYNTHETIQUE = {
-    "A": {"frais": 2.511189, "spread": 1.209962, "repo_40": 0.400727, "repo_ester": 0.887010,
-          "couverture": 0.013490, "turnover": 30.249049, "facteur_moyen": 1.0},
-    "B": {"frais": 1.574079, "spread": 0.763972, "repo_40": 0.250311, "repo_ester": 0.550872,
-          "couverture": 0.008923, "turnover": 19.099310, "facteur_moyen": 0.624023},
+    "A": {"frais": 2.511429, "spread": 1.210202, "repo_40": 0.400727, "repo_ester": 0.887010,
+          "couverture": 0.013490, "turnover": 30.255060, "facteur_moyen": 1.0},
+    "B": {"frais": 1.573294, "spread": 0.763477, "repo_40": 0.250106, "repo_ester": 0.550794,
+          "couverture": 0.008916, "turnover": 19.086924, "facteur_moyen": 0.623516},
 }
 # Le calcul est déterministe ; la tolérance absorbe seulement les écarts d'arrondi
 # flottant entre versions de numpy/pandas et l'arrondi à 6 décimales de l'instantané.
@@ -227,12 +228,7 @@ class MoteurDonneesSynthetiques(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="ls_synth_")
-        with tarfile.open(ref.DONNEES_SYNTHETIQUES) as tar:
-            if hasattr(tarfile, "data_filter"):  # Python >= 3.12 (et correctifs 3.9-3.11)
-                tar.extractall(cls.tmp, filter="data")
-            else:
-                tar.extractall(cls.tmp)
-        cls.res = ref.frais_et_turnover(Path(cls.tmp) / "testdata")
+        cls.res = ref.frais_et_turnover(_donnees_synthetiques(cls.tmp))
 
     @classmethod
     def tearDownClass(cls):
@@ -275,6 +271,37 @@ class MoteurDonneesSynthetiques(unittest.TestCase):
                             f"(% du capital par an ou x capital par an), tolérance ±{TOL_INSTANTANE}. "
                             "Le moteur des sections 21 à 26 a changé.",
                     )
+
+
+def _donnees_synthetiques(dossier):
+    with tarfile.open(ref.DONNEES_SYNTHETIQUES) as tar:
+        if hasattr(tarfile, "data_filter"):  # Python >= 3.12 (et correctifs 3.9-3.11)
+            tar.extractall(dossier, filter="data")
+        else:
+            tar.extractall(dossier)
+    return Path(dossier) / "testdata"
+
+
+@unittest.skipUnless(NUMPY_PANDAS, MSG_NUMPY)
+@unittest.skipUnless(ref.DONNEES_SYNTHETIQUES.is_file(), f"{ref.DONNEES_SYNTHETIQUES} absent")
+class DividendeDeLIndice(unittest.TestCase):
+    """Le dividende de l'indice entre une seule fois dans le rendement du future de couverture."""
+
+    def verifie(self, avec_etf, dividende_annuel):
+        with tempfile.TemporaryDirectory(prefix="ls_div_") as tmp:
+            dossier = _donnees_synthetiques(tmp)
+            if not avec_etf:
+                (dossier / "benchmark_monthly.csv").unlink()
+            ns = ref.moteur(dossier)
+        ecart = ns["HUNIT"] - (ns["HOLD"]["bench"].fillna(0.0).values - ns["HOLD_RF"])
+        for x in ecart:
+            self.assertAlmostEqual(float(x), dividende_annuel / 12, places=12)
+
+    def test_serie_dividendes_reinvestis_sans_ajout(self):
+        self.verifie(avec_etf=True, dividende_annuel=0.0)
+
+    def test_indice_de_prix_avec_dividende_ajoute(self):
+        self.verifie(avec_etf=False, dividende_annuel=0.035)
 
 
 if __name__ == "__main__":

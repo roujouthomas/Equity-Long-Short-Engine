@@ -9,11 +9,12 @@ import {
 import { attachReadout, barChart, lineChart, type LineSeries } from "./charts.ts"
 
 export const UNIVERSE_LABEL = "Univers actuel équipondéré (biaisé par le survivant)"
-const STOXX_LABEL = "STOXX 600 (indice de prix)"
+const STOXX_TR_LABEL = "STOXX 600 (dividendes réinvestis, ETF)"
+const STOXX_PRICE_LABEL = "STOXX 600 (indice de prix)"
 const PRERECORDED_MESSAGE = "scénario préenregistré, recalcul disponible en local seulement"
 // Le dividende de l’indice demande le notionnel de couverture du moteur (issue #7) : l’API renvoie 400 sinon.
 const INDEX_DIV_LOCKED = true
-const INDEX_DIV_MESSAGE = "Dividende de l’indice fixé à 3,5 %/an : son recalcul arrive avec le module moteur (issue #7)."
+const INDEX_DIV_MESSAGE = "Aucun dividende ajouté à l’indice : la série de couverture (ETF) les réinvestit déjà."
 
 const decimal = (digits: number) => new Intl.NumberFormat("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits })
 const fmt = { 0: decimal(0), 1: decimal(1), 2: decimal(2) }
@@ -123,7 +124,7 @@ function mount(content: HTMLElement, loaded: Loaded) {
           <div class="controls">
             ${slider("spreadBps", "Spread bid-ask", sliderUnits.spreadBps, state.params.spreadBps, !recalc)}
             ${slider("repoBps", "Coût du short (repo)", sliderUnits.repoBps, state.params.repoBps, !recalc)}
-            ${slider("indexDivPct", "Dividende de l’indice (couverture)", sliderUnits.indexDivPct, state.params.indexDivPct, !recalc || INDEX_DIV_LOCKED)}
+            ${slider("indexDivPct", "Dividende ajouté à l’indice (couverture)", sliderUnits.indexDivPct, state.params.indexDivPct, !recalc || INDEX_DIV_LOCKED)}
           </div>
           ${recalc ? "" : `<p class="notice compact" role="note">${PRERECORDED_MESSAGE}${demo ? " (l’API du moteur ne répond pas)" : ""}.</p>`}
           ${recalc && INDEX_DIV_LOCKED ? `<p class="notice compact" role="note">${INDEX_DIV_MESSAGE}</p>` : ""}
@@ -201,7 +202,10 @@ function mount(content: HTMLElement, loaded: Loaded) {
     const returns = netReturns()
     const axis = [previousMonth(s.months[0]!), ...s.months]
     const value = baseValue(returns)
-    const index = baseValue(s.stoxx600)
+    // Même base que les stratégies (dividendes compris) ; indice de prix seulement si l’API ne donne pas l’ETF.
+    const market = s.stoxx600Tr ?? s.stoxx600
+    const STOXX_LABEL = s.stoxx600Tr ? STOXX_TR_LABEL : STOXX_PRICE_LABEL
+    const index = baseValue(market)
     const uni = universeAligned(axis)
     const uniNote = universe.available ? undefined : "non disponible : série pas encore livrée"
 
@@ -219,7 +223,7 @@ function mount(content: HTMLElement, loaded: Loaded) {
       <p class="readout" aria-hidden="true">Survolez le graphique pour lire les valeurs. Fin : ${escape(name)} ${valueFormat(value.at(-1)!)} · STOXX 600 ${valueFormat(index.at(-1)!)}${uni?.at(-1) ? ` · univers ${valueFormat(uni.at(-1)!)}` : ""}</p>
       ${lineChart({ width, height: narrow ? 240 : 320, months: axis, series: valueSeries, log: true, format: valueFormat,
         label: `Valeur base 100 en échelle log de ${name}, finale ${valueFormat(value.at(-1)!)}, contre ${STOXX_LABEL}, finale ${valueFormat(index.at(-1)!)}` })}
-      ${provenance(s.source, "valeur base 100 calculée à partir des rendements mensuels en décimal (affichés en %) ; STOXX 600 en indice de prix, hors dividendes", demo)}`
+      ${provenance(s.source, "valeur base 100 calculée à partir des rendements mensuels en décimal (affichés en %) ; " + STOXX_LABEL, demo)}`
     attachReadout(valueFigure, axis, valueSeries, valueFormat)
 
     // 2. Drawdown.
@@ -241,7 +245,7 @@ function mount(content: HTMLElement, loaded: Loaded) {
 
     // 3. Rendements par année civile.
     const years = calendarYearReturns(s.months, returns)
-    const indexYears = new Map(calendarYearReturns(s.months, s.stoxx600).map((y) => [y.year, y.value]))
+    const indexYears = new Map(calendarYearReturns(s.months, market).map((y) => [y.year, y.value]))
     const uniYears = universe.available ? new Map(calendarYearReturns(universe.months, universe.returns).map((y) => [y.year, y.value])) : null
     const yearsFigure = content.querySelector<HTMLElement>("#years-figure")!
     const last = years.at(-1)!
@@ -264,7 +268,7 @@ function mount(content: HTMLElement, loaded: Loaded) {
       ${provenance(s.source, "rendement composé par année civile en %, à partir des rendements mensuels en décimal", demo)}`
 
     // 4. Bêta glissant 36 mois.
-    const beta = rollingBeta(returns, s.stoxx600, s.riskFree, 36)
+    const beta = rollingBeta(returns, market, s.riskFree, 36)
     const betaSeries: LineSeries[] = [{ label: name, values: beta, tone }]
     const betaFigure = content.querySelector<HTMLElement>("#beta-figure")!
     const lastBeta = beta.at(-1)
@@ -308,9 +312,9 @@ function mount(content: HTMLElement, loaded: Loaded) {
     content.querySelector("#limits")!.innerHTML = `
       <details ${matchMedia("(max-width: 880px)").matches ? "" : "open"} class="limits-box">
         <summary><h2 id="limits-title">Limites</h2>
-          <span class="limits-short">Sharpe en validation glissante ${num(wf("A") ?? 0.42)} (A) et ${num(wf("B") ?? 0.5)} (B) · biais du survivant · A −24 % en juillet 2025 sur un seul titre</span></summary>
+          <span class="limits-short">Sharpe en validation glissante ${num(wf("A") ?? 0.4)} (A) et ${num(wf("B") ?? 0.44)} (B) · biais du survivant · A −24 % en juillet 2025 sur un seul titre</span></summary>
         <ul>
-          <li><strong>Chiffres en échantillon optimistes.</strong> Les paramètres ont été choisis sur l’historique qui les évalue. En validation glissante : Sharpe ${num(wf("A") ?? 0.42)} pour A et ${num(wf("B") ?? 0.5)} pour B.</li>
+          <li><strong>Chiffres en échantillon optimistes.</strong> Les paramètres ont été choisis sur l’historique qui les évalue. En validation glissante : Sharpe ${num(wf("A") ?? 0.4)} pour A et ${num(wf("B") ?? 0.44)} pour B.</li>
           <li><strong>Biais du survivant.</strong> L’univers est l’ensemble des titres actuels du STOXX 600.</li>
           <li><strong>Un seul titre.</strong> Le pire mois de A (−24 % en juillet 2025) vient d’un seul titre shorté.</li>
         </ul>

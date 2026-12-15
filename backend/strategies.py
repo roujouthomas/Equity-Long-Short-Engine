@@ -3,6 +3,8 @@
 En attendant le module moteur (issue #7), les séries viennent de
 long_short_stoxx600/resultats/rets_v3.csv (moteur quotidien exact, notebook v3 §25)
 et les données de frais qui n'y figurent pas (turnover, couverture) de la fiche PDF.
+Le Sharpe en validation glissante vient du notebook v3 §24 relancé le 14 décembre 2026, après
+correction du dividende de l'indice (la fiche du 13 décembre, antérieure, le comptait deux fois).
 Unités : rendements mensuels en décimal ; nom en `Pct` = % ; montants en EUR.
 """
 import csv
@@ -21,23 +23,25 @@ OUTPUT = ROOT / "dist" / "api"
 IDS = ("A", "B")
 
 # Scénario de frais de rets_v3.csv (fiche, p. 9) et bornes acceptées (frontend/strategies/api.ts).
-DEFAULTS = {"spread_bps": 4.0, "repo_bps": 40.0, "index_div_pct": 3.5, "capital_eur": 100e6}
+DEFAULTS = {"spread_bps": 4.0, "repo_bps": 40.0, "index_div_pct": 0.0, "capital_eur": 100e6}
 BOUNDS = {"spread_bps": (0.0, 10.0), "repo_bps": (30.0, 100.0), "index_div_pct": (0.0, 6.0)}
 
-# Données absentes de rets_v3.csv, tirées de la fiche (13 décembre 2026).
+# Dividende ajouté à l'indice : 0, car la série de couverture (ETF) est déjà dividendes réinvestis.
+
+# Données absentes de rets_v3.csv : fiche (13 décembre 2026) et notebook v3 §24 pour walkForwardSharpe.
 FICHE = {
     "A": {
         "name": "Stratégie A (Sharpe)",
         "turnover": 29.4,  # × capital par an, achats + ventes (p. 6)
         "hedgePct": 0.04,  # spread du future, % du capital par an (p. 5)
-        "walkForwardSharpe": 0.42,  # p. 6-7
+        "walkForwardSharpe": 0.40,  # notebook v3, §24
         "volTargetPct": None,
     },
     "B": {
         "name": "Stratégie B (Sharpe + drawdown limité)",
         "turnover": 13.1,
         "hedgePct": 0.02,
-        "walkForwardSharpe": 0.50,
+        "walkForwardSharpe": 0.44,
         "volTargetPct": 6,
     },
 }
@@ -70,12 +74,12 @@ UNITS = {
 }
 LIMITS = [
     "Sharpe en échantillon optimiste : paramètres choisis parmi 9 576 candidats sur l'historique qui les évalue. "
-    "En validation glissante, 0,42 (A) et 0,50 (B) (fiche, p. 6-7).",
+    "En validation glissante, 0,40 (A) et 0,44 (B) (notebook v3, §24).",
     "Univers = composition actuelle du STOXX 600 (biais du survivant).",
-    "Le pire mois de A (−24,2 %, juillet 2025) vient d'un seul titre shorté ; ni stop-loss ni coût d'emprunt par titre.",
-    "STOXX 600 en indice de prix ; stoxx600Tr approche les dividendes réinvestis par un ETF.",
+    "Le pire mois de A (−24,5 %, juillet 2025) vient d'un seul titre shorté ; ni stop-loss ni coût d'emprunt par titre.",
+    "STOXX 600 dividendes réinvestis (stoxx600Tr) approché par un ETF ; stoxx600 est l'indice de prix.",
     "Frais recalculés sans le moteur : spread réparti au prorata de l'exposition mensuelle, "
-    "turnover et couverture repris de la fiche ; le dividende de l'indice reste à 3,5 %/an.",
+    "turnover et couverture repris de la fiche ; aucun dividende ajouté à l'indice, déjà dividendes réinvestis (ETF).",
 ]
 
 
@@ -99,7 +103,7 @@ def load_strategies(rets_path=RETS, benchmark_path=BENCHMARK):
     """Lit rets_v3.csv et le STOXX 600 dividendes réinvestis (ETF) de benchmark_monthly.csv.gz."""
     with rets_path.open(encoding="utf-8-sig", newline="") as file:
         rows = list(csv.DictReader(file, strict=True))
-    required = {"date", "A", "B", "STOXX600", "RF", "B_f"}
+    required = {"date", "A", "B", "STOXX600", "STOXX600_PRIX", "RF", "B_f"}
     if not rows or not required.issubset(rows[0]):
         raise ValueError(f"{rets_path.name} ne contient pas les colonnes {sorted(required)}.")
     months = [row["date"] for row in rows]
@@ -120,7 +124,8 @@ def load_strategies(rets_path=RETS, benchmark_path=BENCHMARK):
         "returns": {"A": column("A"), "B": column("B")},
         # Exposition des jambes en multiple du capital : 1 pour A, facteur de vol cible pour B.
         "exposure": {"A": [1.0] * len(months), "B": exposure_b},
-        "stoxx600": column("STOXX600"),
+        # Indice de prix. La colonne STOXX600 est la série du moteur : le même ETF que stoxx600Tr, arrondi à 5 décimales.
+        "stoxx600": column("STOXX600_PRIX"),
         "stoxx600Tr": [levels[m] / levels[previous[m]] - 1 for m in months],
         "riskFree": column("RF"),
     }
@@ -188,7 +193,7 @@ def cost_params(query):
         raise ApiError(400, "capital_eur doit être strictement positif.")
     if abs(params["index_div_pct"] - DEFAULTS["index_div_pct"]) > 1e-9:
         raise ApiError(400, "Le dividende de l'indice ne peut être changé qu'avec le moteur (issue #7) : "
-                            "rets_v3.csv ne contient pas le notionnel de couverture. Valeur actuelle : 3,5 %/an.")
+                            "rets_v3.csv ne contient pas le notionnel de couverture. Valeur actuelle : 0 (dividendes déjà inclus dans l'ETF).")
     return params
 
 
@@ -259,7 +264,7 @@ def strategies_response(data):
                 "annualReturn": annual_return(returns),
                 "volatility": math.sqrt(_variance(returns)) * math.sqrt(12),
                 "maxDrawdown": max_drawdown(returns),
-                "beta": beta(returns, data["stoxx600"], data["riskFree"]),
+                "beta": beta(returns, data["stoxx600Tr"], data["riskFree"]),
                 "turnover": fiche["turnover"],
                 "totalCostPct": default_costs["costs"]["total"]["pctPerYear"],
                 "walkForwardSharpe": fiche["walkForwardSharpe"],

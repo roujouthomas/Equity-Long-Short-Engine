@@ -68,7 +68,7 @@ En attendant le module moteur (#7), [`strategies.py`](strategies.py) sert A et B
 | Route | État |
 | --- | --- |
 | `/api/strategies`, `/api/strategies/{A,B}/series`, `/api/universe` (`available: false`) | servies |
-| `/api/strategies/{A,B}/costs` | servie. Spread = turnover × spread, réparti au prorata de l'exposition mensuelle (`B_f`) ; repo × exposition du mois. Retrouve les sensibilités de la fiche (p. 6). `index_div_pct` ≠ 3,5 renvoie `400` : il faut le notionnel de couverture du moteur. |
+| `/api/strategies/{A,B}/costs` | servie. Spread = turnover × spread, réparti au prorata de l'exposition mensuelle (`B_f`) ; repo × exposition du mois. Retrouve les sensibilités de la fiche (p. 6). `index_div_pct` ≠ 0 renvoie `400` : il faut le notionnel de couverture du moteur. |
 | `/api/strategies/{A,B}/positions`, `/api/grid`, clé de candidat | `404` jusqu'au module moteur |
 | `attribution` dans `series` | absente jusqu'au module moteur |
 
@@ -77,7 +77,7 @@ En attendant le module moteur (#7), [`strategies.py`](strategies.py) sert A et B
 - **Moteur.** A et B sont calculés avec le moteur quotidien exact (`engine: "daily-exact"`). Les autres candidats le sont en approximation mensuelle (`"monthly-approx"`), comme dans le notebook (§23). Le front affiche le moteur utilisé.
 - **Validation glissante.** `walkForwardSharpe` mesure la procédure de choix, pas un candidat isolé. Le front l'affiche à côté du Sharpe en échantillon de tout candidat choisi dans la grille : choisir dans 9 576 candidats sur le même historique surestime le Sharpe.
 - **Attribution.** Pour chaque mois, `long + short + hedge + riskFree − repo − costs = returns` à 1e-9 près (colonnes `long_pnl`, `short_pnl`, `hedge`, `rf`, `repo`, `tc + hedge_tc` de `fin_engine`, notebook v3 §22). Un test du backend le vérifie.
-- **Benchmark.** `stoxx600` est l'indice de prix. `stoxx600Tr` approche l'indice dividendes réinvestis par un ETF (`stoxx600_tr_etf` de `benchmark_monthly.csv.gz`). Le front dit lequel il utilise.
+- **Benchmark.** `stoxx600` est l'indice de prix. `stoxx600Tr` approche l'indice dividendes réinvestis par un ETF (`stoxx600_tr_etf` de `benchmark_monthly.csv.gz`). La couverture et le bêta de A et B utilisent la version dividendes réinvestis : `index_div_pct`, dividende ajouté à l'indice, vaut donc 0. Le front dit lequel il utilise.
 - **Positions.** Le mois `AAAA-MM` est le mois de détention : les lignes sont fixées au rebalancement de la fin du mois précédent (`rebalanceDate`).
 - **Démo publiée.** Le build écrit en JSON statique `/api/strategies`, `/api/grid` et, pour A et B seulement, `series`, `costs` (scénario par défaut) et toutes les `positions`. Un autre candidat demande le backend local. Le front l'indique (`prerecorded`).
 - **Profil client et rapport** (issue #11). Pas de route dédiée : le front assemble le rapport à partir des routes ci-dessus.

@@ -39,7 +39,7 @@ b.annotate("nov. 2020 : rotation vaccin, A −18 %", xy=(pd.Timestamp("2020-11-3
            fontsize=8.8, color=INK2, arrowprops=dict(arrowstyle="-", color="#8a8f98", lw=0.8))
 b.set_xlim(t0, d.index[-1] + pd.Timedelta(days=330))
 fig.text(0.01, 0.005, "Rendements totaux mensuels du moteur quotidien exact, ESTER + 40 bps sur le short, spread 4 bps par notionnel acheté ou vendu, couverture par l'indice incluse.\n"
-         "STOXX 600 en indice de prix (hors dividendes). Univers = titres actuellement dans le STOXX 600 (biais de survie). Paramètres choisis sur tout l'historique : résultat optimiste.", fontsize=8.2, color=INK2)
+         "STOXX 600 dividendes réinvestis (ETF). Univers = titres actuellement dans le STOXX 600 (biais de survie). Paramètres choisis sur tout l'historique : résultat optimiste.", fontsize=8.2, color=INK2)
 plt.tight_layout(rect=(0, 0.035, 1, 1)); plt.savefig("graphique_1_valeur_et_drawdown.png", dpi=160); plt.close()
 
 # ---- Figure 2 : rendement annuel + bêta glissant
@@ -61,5 +61,5 @@ b.set_ylim(-0.5, 0.5); b.set_title("Bêta réalisé glissant sur 36 mois contre 
 plt.tight_layout(); plt.savefig("graphique_2_annees_et_beta.png", dpi=160); plt.close()
 print("ok", {c: round(d[c].std(), 4) for c in "AB"})
 rbA = (ex("A").rolling(36).cov(ex("STOXX600")) / ex("STOXX600").rolling(36).var()); rbB = (ex("B").rolling(36).cov(ex("STOXX600")) / ex("STOXX600").rolling(36).var())
-print("beta 36m A min/max", rbA.min().round(2), rbA.max().round(2), "B", rbB.min().round(2), rbB.max().round(2))
+print("beta 36m A min/max", round(rbA.min(), 2), round(rbA.max(), 2), "B", round(rbB.min(), 2), round(rbB.max(), 2))
 for c in "AB": print(c, (d[c].groupby(d.index.year).apply(lambda s: (1+s).prod()-1)*100).round(1).to_dict())

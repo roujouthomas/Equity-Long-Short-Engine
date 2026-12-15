@@ -169,7 +169,7 @@ export type SeriesResponse = ApiEnvelope & {
   drawdown?: number[]
   rollingBeta36m?: (number | null)[]
   calendarYears?: { year: number; strategy: number; stoxx600: number }[]
-  /** STOXX 600 indice de prix, rendements mensuels en décimal. */
+  /** STOXX 600 indice de prix (hors dividendes), rendements mensuels en décimal. */
   stoxx600: number[]
   /** Taux sans risque (ESTER), rendement mensuel en décimal. */
   riskFree: number[]
@@ -179,6 +179,7 @@ export type CostLine = { pctPerYear: number; eurPerYear: number }
 
 export type CostsResponse = ApiEnvelope & {
   strategy: StrategyRef
+  /** indexDivPct : dividende ajouté à l’indice de couverture, 0 si la série est déjà dividendes réinvestis. */
   params: { spreadBps: number; repoBps: number; indexDivPct: number; capitalEur: number }
   costs: { spread: CostLine; repoMargin: CostLine; repoEster: CostLine; hedge: CostLine; total: CostLine }
   /** Turnover des jambes, multiple du capital par an (achats + ventes). */

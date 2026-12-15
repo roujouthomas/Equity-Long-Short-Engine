@@ -1,4 +1,5 @@
-// Lecture de long_short_stoxx600/resultats/rets_v3.csv (date, A, B, STOXX600, RF, B_f).
+// Lecture de long_short_stoxx600/resultats/rets_v3.csv (date, A, B, STOXX600, RF, B_f, STOXX600_PRIX).
+// STOXX600 = dividendes réinvestis (ETF), série du moteur ; STOXX600_PRIX = indice de prix.
 // Unités : rendements mensuels en décimal ; B_f = facteur d’exposition de B.
 
 export type ReturnsTable = {
@@ -6,6 +7,7 @@ export type ReturnsTable = {
   A: number[]
   B: number[]
   STOXX600: number[]
+  STOXX600_PRIX: number[]
   RF: number[]
 }
 
@@ -17,14 +19,15 @@ export function parseReturnsCsv(text: string): ReturnsTable {
     if (i < 0) throw new Error(`Colonne ${name} absente de rets_v3.csv`)
     return i
   }
-  const [date, a, b, stoxx, rf] = ["date", "A", "B", "STOXX600", "RF"].map(index) as [number, number, number, number, number]
-  const table: ReturnsTable = { months: [], A: [], B: [], STOXX600: [], RF: [] }
+  const [date, a, b, stoxx, rf, price] = ["date", "A", "B", "STOXX600", "RF", "STOXX600_PRIX"].map(index) as [number, number, number, number, number, number]
+  const table: ReturnsTable = { months: [], A: [], B: [], STOXX600: [], STOXX600_PRIX: [], RF: [] }
   for (const line of lines) {
     const cells = line.split(",")
     table.months.push(cells[date]!)
     table.A.push(Number(cells[a]))
     table.B.push(Number(cells[b]))
     table.STOXX600.push(Number(cells[stoxx]))
+    table.STOXX600_PRIX.push(Number(cells[price]))
     table.RF.push(Number(cells[rf]))
   }
   return table
