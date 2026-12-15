@@ -16,10 +16,14 @@ export type Selection = {
   stats: { sharpe: number; annualReturn: number; volatility: number; maxDrawdown: number; beta: number; turnover: number }
   /** Spread de frais choisi par le PM, en bps par notionnel échangé. */
   spreadBps: number
+  /** Plafond par titre, en % du capital. */
+  capPct: number
+  /** Moteur des statistiques : quotidien exact (A, B) ou approximation mensuelle (grille). */
+  engine: "daily-exact" | "monthly-approx"
   chosenAt: string
 }
 
-const KEY = "workshop.selection.v2"
+const KEY = "workshop.selection.v3"
 const EVENT = "workshop:selection"
 
 export function getSelection(): Selection | null {

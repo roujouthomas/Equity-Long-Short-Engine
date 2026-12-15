@@ -9,6 +9,9 @@ Usage (numpy, pandas et matplotlib requis, comme pour le notebook) :
     cd long_short_stoxx600/data/stoxx600_extraction && gunzip -k *.csv.gz && cd -
     python3 long_short_stoxx600/resultats/export_grille_v3.py long_short_stoxx600/data/stoxx600_extraction
 
+Puis, pour les chiffres exacts de A et B selon le plafond par titre (bloc dailyExact) :
+    python3 long_short_stoxx600/resultats/export_plafonds_v3.py
+
 Pour seulement recalculer les clés de candidat d’un export existant :
     python3 long_short_stoxx600/resultats/export_grille_v3.py --cles
 

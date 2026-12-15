@@ -6,7 +6,7 @@ import { getSelection, setSelection } from "../selection.ts"
 import type { GridResponse, GridStructure, StrategyId } from "../types.ts"
 import { loadGrid, type GridMode } from "./api.ts"
 import {
-  betaOk, choiceOf, heatmap, indexGrid, neighbours, options, rank, returnAtSpread, rowOf, sharpeAtSpread, statsOf,
+  availableAtCap, betaOk, capOptions, choiceOf, exactStats, heatmap, indexGrid, neighbours, options, rank, returnAtSpread, rowOf, sharpeAtSpread, statsOf,
   strategyOf, structureIndex, weightBounds, weightsIndex, weightsLabel,
 } from "./grid.ts"
 import { drawScatter, type ScatterHandle, type ScatterMark, type ScatterPoint } from "./scatter.ts"
@@ -29,7 +29,7 @@ const MOM_LABELS: Record<string, string> = {
 const WEIGHTING_LABELS: Record<string, string> = { equal: "égale", invvol: "inverse de la volatilité" }
 const labelOf = (map: Record<string, string>, value: string) => map[value] ? `${map[value]} (${value})` : value
 
-type FormState = GridStructure & { lowRisk: number; dividendYield: number; riskReduction: number; spreadBps: number }
+type FormState = GridStructure & { lowRisk: number; dividendYield: number; riskReduction: number; spreadBps: number; capPct: number }
 
 let teardown: (() => void) | undefined
 let data: ReturnType<typeof loadGrid> | undefined
@@ -65,7 +65,10 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
   const startRow = previous && previous.row < n ? previous.row : grid.selected.A
   const start = choiceOf(grid, startRow)
   const s0 = grid.dimensions.structures[start.structure]!, w0 = grid.dimensions.weights[start.weights]!
-  const state: FormState = { ...s0, lowRisk: w0.lowRisk, dividendYield: w0.dividendYield, riskReduction: start.riskReduction, spreadBps: previous?.spreadBps ?? ref }
+  const state: FormState = { ...s0, lowRisk: w0.lowRisk, dividendYield: w0.dividendYield, riskReduction: start.riskReduction, spreadBps: previous?.spreadBps ?? ref,
+    capPct: previous?.capPct ?? grid.rules.maxWeightPct }
+  const caps = capOptions(grid)
+  if (!caps.includes(state.capPct)) state.capPct = grid.rules.maxWeightPct
   let row: number | null = startRow
 
   const src = grid.source
@@ -97,7 +100,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
               <label class="control"><span>Spread bid-ask <output id="spread-out"></output></span>
                 <input id="spreadBps" type="range" min="0" max="10" step="0.5" value="${state.spreadBps}">
                 <span class="range-ends" aria-hidden="true"><span>0 bp</span><span>10 bps</span></span></label>
-              <p class="control"><span>Plafond par titre</span><b>${num(grid.rules.maxWeightPct, 0)} % <span class="muted">figé dans la grille</span></b></p>
+              ${select("capPct", "Plafond par titre", caps, state.capPct, (v) => `${num(Number(v), Number(v) % 1 ? 1 : 0)} %${Number(v) === grid.rules.maxWeightPct ? " (grille et fiche)" : " (A et B seulement)"}`)}
               <p class="control"><span>Jambes</span><b>${grid.rules.longCount} longs / ${grid.rules.shortCount} shorts <span class="muted">figé</span></b></p>
             </div>
           </form>
@@ -146,7 +149,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
             <li><strong>Validation glissante.</strong> En re-choisissant les paramètres chaque année avec le seul passé, le Sharpe tombe à ${num(grid.walkForward.A.sharpe)} (A) et ${num(grid.walkForward.B.sharpe)} (B), contre ${num(grid.walkForward.A.inSampleSharpeSameMonths)} et ${num(grid.walkForward.B.inSampleSharpeSameMonths)} en échantillon sur les mêmes ${grid.walkForward.A.months} mois. Elle n’est calculée que pour A et B.</li>
             <li><strong>Préférez un plateau à un pic.</strong> Un bon candidat garde un Sharpe proche quand on bouge un poids de ${bounds.step} points (voisins) et sur les deux moitiés de la période.</li>
             <li><strong>Biais du survivant.</strong> L’univers est la composition actuelle du STOXX 600.</li>
-            <li><strong>Approximation mensuelle.</strong> Le moteur quotidien exact donne pour A et B un Sharpe de 1,20 et 1,23 (fiche) au lieu de ${num(grid.candidates.sharpe[grid.selected.A]!)} et ${num(grid.candidates.sharpe[grid.selected.B]!)}.</li>
+            <li><strong>Deux moteurs.</strong> La grille est en approximation mensuelle, au plafond de ${num(grid.rules.maxWeightPct, 0)} % : A et B y ont un Sharpe de ${num(grid.candidates.sharpe[grid.selected.A]!)} et ${num(grid.candidates.sharpe[grid.selected.B]!)}. Pour A et B, l’onglet affiche le moteur quotidien exact de la fiche (${grid.dailyExact ? `${num(grid.dailyExact.stats.A[grid.dailyExact.capsPct.indexOf(grid.dailyExact.referenceCapPct)]?.sharpe ?? NaN)} et ${num(grid.dailyExact.stats.B[grid.dailyExact.capsPct.indexOf(grid.dailyExact.referenceCapPct)]?.sharpe ?? NaN)}` : "1,20 et 1,23"}), seul calculé pour les autres plafonds.</li>
           </ul>
         </details>
       </aside>
@@ -182,15 +185,24 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
   function drawMetrics() {
     const box = $("#cand-metrics")
     if (row === null) { box.innerHTML = '<div class="metric"><dt>Candidat</dt><dd>—</dd><dd class="metric-detail">combinaison hors de la grille</dd></div>'; return }
-    const st = statsOf(grid, row)
     const id = strategyOf(grid, row)
     const wf = id ? grid.walkForward[id] : null
+    const ex = exactStats(grid, row, state.capPct)
+    if (!ex && !availableAtCap(grid, row, state.capPct)) {
+      box.innerHTML = `<div class="metric"><dt>Candidat</dt><dd>—</dd><dd class="metric-detail">plafond de ${num(state.capPct, 1).replace(",0", "")} % calculé pour A et B seulement</dd></div>`
+      return
+    }
+    const st = ex ?? statsOf(grid, row)
+    const sharpe = ex ? sharpeAtSpread(ex.sharpe, ex.volatility, ex.turnover, ref, state.spreadBps) : adj(row)
     const ret = returnAtSpread(st.annualReturn, st.turnover, ref, state.spreadBps)
+    const spreadTxt = `spread ${num(state.spreadBps, 1).replace(",0", "")} bps`
     const items: [string, string, string][] = [
-      ["Sharpe en échantillon", num(adj(row)), `2011-2026, spread ${num(state.spreadBps, 1).replace(",0", "")} bps`],
+      ["Sharpe en échantillon", num(sharpe), ex
+        ? `moteur quotidien exact, plafond ${num(state.capPct, 1).replace(",0", "")} %, ${spreadTxt} ; grille mensuelle : ${num(adj(row))}`
+        : `approximation mensuelle, 2011-2026, ${spreadTxt}`],
       ["Sharpe en validation glissante", wf ? num(wf.sharpe) : "non calculé",
         wf ? `${wf.start} → ${wf.end}, contre ${num(wf.inSampleSharpeSameMonths)} en échantillon` : `repère : A ${num(grid.walkForward.A.sharpe)}, B ${num(grid.walkForward.B.sharpe)}`],
-      ["Rendement annuel", pct(ret), "composé, approximation"],
+      ["Rendement annuel", pct(ret), ex ? "composé" : "composé, approximation"],
       ["Max drawdown", pct(st.maxDrawdown), "depuis le plus haut"],
       ["Bêta réalisé", num(st.beta), `cible ±${num(grid.rules.betaTolerance)}`],
       ["Turnover", `${num(st.turnover, 1)} ×`, "capital par an"],
@@ -205,8 +217,9 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
     const st = statsOf(grid, row)
     const id = strategyOf(grid, row)
     const notes: string[] = []
+    if (!availableAtCap(grid, row, state.capPct)) notes.push(`<strong>Plafond ${num(state.capPct, 1).replace(",0", "")} %</strong> : seuls A et B ont été simulés avec ce plafond (moteur quotidien exact). Revenez à ${num(grid.rules.maxWeightPct, 0)} % ou chargez A ou B.`)
     if (id) notes.push(`<strong>Stratégie ${id}</strong> : candidat retenu par le notebook${id === "A" ? " (meilleur Sharpe, bêta dans la tolérance)" : ` (meilleur Sharpe avec max drawdown au-dessus de ${pct(grid.rules.drawdownTarget, 0)})`}.`)
-    else notes.push(`Ce candidat n’a pas de validation glissante : son Sharpe de ${num(adj(row))} est à lire comme un plafond, pas comme une prévision.`)
+    else if (availableAtCap(grid, row, state.capPct)) notes.push(`Ce candidat n’a pas de validation glissante : son Sharpe de ${num(adj(row))} est à lire comme un plafond, pas comme une prévision.`)
     if (!betaOk(st.beta, grid.rules.betaTolerance)) notes.push(`<strong>Bêta hors tolérance</strong> : ${num(st.beta)} contre ±${num(grid.rules.betaTolerance)}. Le portefeuille n’est pas neutre au marché.`)
     if (st.maxDrawdown < grid.rules.drawdownTarget) notes.push(`<strong>Drawdown</strong> : ${pct(st.maxDrawdown)}, sous la limite de ${pct(grid.rules.drawdownTarget, 0)} retenue pour B.`)
     box.innerHTML = `<ul class="notice cand-notes" role="note">${notes.map((t) => `<li>${t}</li>`).join("")}</ul>`
@@ -282,7 +295,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
   }
 
   function syncForm() {
-    ;(["volDefinition", "momentumDefinition", "weighting", "minHoldMonths", "riskReduction"] as const).forEach((k) => {
+    ;(["volDefinition", "momentumDefinition", "weighting", "minHoldMonths", "riskReduction", "capPct"] as const).forEach((k) => {
       $<HTMLSelectElement>(`#${k}`).value = String(state[k])
     })
     $<HTMLInputElement>("#lowRisk").value = String(state.lowRisk)
@@ -298,10 +311,10 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
     drawRobust()
     drawHeat()
     drawScatterChart()
-    $<HTMLButtonElement>("#use").disabled = row === null
+    $<HTMLButtonElement>("#use").disabled = row === null || !availableAtCap(grid, row, state.capPct)
     $("#cand-key").textContent = row === null ? "—" : grid.candidates.key[row]!
     const current = getSelection()
-    $("#use-status").textContent = current && current.row === row && current.spreadBps === state.spreadBps ? "candidat actuellement transmis à l’app" : ""
+    $("#use-status").textContent = current && current.row === row && current.spreadBps === state.spreadBps && current.capPct === state.capPct ? "candidat actuellement transmis à l’app" : ""
   }
 
   function loadRow(r: number) {
@@ -312,10 +325,10 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
   }
 
   // Événements du formulaire.
-  ;(["volDefinition", "momentumDefinition", "weighting", "minHoldMonths", "riskReduction"] as const).forEach((k) => {
+  ;(["volDefinition", "momentumDefinition", "weighting", "minHoldMonths", "riskReduction", "capPct"] as const).forEach((k) => {
     $<HTMLSelectElement>(`#${k}`).addEventListener("change", (e) => {
       const v = (e.target as HTMLSelectElement).value
-      if (k === "minHoldMonths" || k === "riskReduction") state[k] = Number(v)
+      if (k === "minHoldMonths" || k === "riskReduction" || k === "capPct") state[k] = Number(v)
       else state[k] = v
       update()
     })
@@ -336,16 +349,17 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
   })
 
   $("#use").addEventListener("click", () => {
-    if (row === null) return
+    if (row === null || !availableAtCap(grid, row, state.capPct)) return
     const ch = choiceOf(grid, row)
-    const st = statsOf(grid, row)
+    const ex = exactStats(grid, row, state.capPct)
+    const st = ex ?? statsOf(grid, row)
     setSelection({
       row, key: grid.candidates.key[row]!, strategy: strategyOf(grid, row),
       structure: grid.dimensions.structures[ch.structure]!, weights: grid.dimensions.weights[ch.weights]!,
       riskReduction: grid.dimensions.riskReductions[ch.riskReduction]!,
-      stats: { sharpe: adj(row), annualReturn: returnAtSpread(st.annualReturn, st.turnover, ref, state.spreadBps), volatility: st.volatility,
+      stats: { sharpe: ex ? sharpeAtSpread(ex.sharpe, ex.volatility, ex.turnover, ref, state.spreadBps) : adj(row), annualReturn: returnAtSpread(st.annualReturn, st.turnover, ref, state.spreadBps), volatility: st.volatility,
         maxDrawdown: st.maxDrawdown, beta: st.beta, turnover: st.turnover },
-      spreadBps: state.spreadBps, chosenAt: new Date().toISOString(),
+      spreadBps: state.spreadBps, capPct: state.capPct, engine: ex ? "daily-exact" : "monthly-approx", chosenAt: new Date().toISOString(),
     })
     update()
   })

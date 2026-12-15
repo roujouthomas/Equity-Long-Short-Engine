@@ -251,6 +251,31 @@ export type WalkForward = {
   inSampleSharpeSameMonths: number
 }
 
+/** Statistiques d’une stratégie : décimaux annuels, Sharpe annualisé en excès d’ESTER, turnover × capital par an. */
+export type ExactStats = {
+  sharpe: number
+  annualReturn: number
+  volatility: number
+  maxDrawdown: number
+  beta: number
+  turnover: number
+  /** Frais totaux, % du capital par an. */
+  totalCostPct: number
+}
+
+/**
+ * A et B simulés par le moteur quotidien exact (module long_short_stoxx600/engine) pour plusieurs plafonds par titre.
+ * `stats.A[i]` correspond à `capsPct[i]`. Produit par export_plafonds_v3.py.
+ */
+export type DailyExact = {
+  engine: "daily-exact"
+  source: string
+  capsPct: number[]
+  /** Plafond de la grille et de la fiche, en %. */
+  referenceCapPct: number
+  stats: Record<StrategyId, ExactStats[]>
+}
+
 export type GridResponse = ApiEnvelope & {
   engine: "monthly-approx"
   /** Nombre de candidats (longueur de chaque colonne). */
@@ -281,6 +306,8 @@ export type GridResponse = ApiEnvelope & {
    * à côté du Sharpe en échantillon de tout candidat choisi dans la grille.
    */
   walkForward: Record<StrategyId, WalkForward>
+  /** Chiffres exacts de A et B selon le plafond par titre (facultatif). */
+  dailyExact?: DailyExact
 }
 
 // --- Positions : GET /api/strategies/{ref}/positions[?month=AAAA-MM] --------

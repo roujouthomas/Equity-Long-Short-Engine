@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import type { GridResponse } from "../types.ts"
 import {
-  betaOk, choiceOf, heatmap, indexGrid, neighbours, options, pickA, pickB, rank, returnAtSpread, rowOf, sharpeAtSpread,
+  availableAtCap, betaOk, capOptions, choiceOf, exactStats, heatmap, indexGrid, neighbours, options, pickA, pickB, rank, returnAtSpread, rowOf, sharpeAtSpread,
   strategyOf, structureIndex, weightBounds, weightsIndex,
 } from "./grid.ts"
 
@@ -145,3 +145,40 @@ test("grille réelle : A et B du notebook retrouvés, paramètres de la fiche", 
   close(g.walkForward.A.sharpe, 0.42, 0.005)
   close(g.walkForward.B.sharpe, 0.5, 0.005)
 })
+
+test("plafond par titre : chiffres exacts pour A et B seulement", () => {
+  const g = tiny()
+  assert.deepEqual(capOptions(g), [10])
+  assert.equal(exactStats(g, g.selected.A, 10), null)
+  assert.ok(availableAtCap(g, 0, 10))
+  const one = { sharpe: 1.2, annualReturn: 0.22, volatility: 0.17, maxDrawdown: -0.28, beta: 0, turnover: 29, totalCostPct: 2.2 }
+  g.dailyExact = { engine: "daily-exact", source: "test", capsPct: [5, 10], referenceCapPct: 10,
+    stats: { A: [{ ...one, sharpe: 1.3 }, one], B: [{ ...one, sharpe: 1.1 }, { ...one, sharpe: 1.23 }] } }
+  assert.deepEqual(capOptions(g), [5, 10])
+  assert.equal(exactStats(g, g.selected.A, 5)?.sharpe, 1.3)
+  assert.equal(exactStats(g, g.selected.B, 10)?.sharpe, 1.23)
+  assert.equal(exactStats(g, g.selected.A, 15), null)
+  assert.equal(exactStats(g, 0, 5), null)
+  assert.ok(availableAtCap(g, g.selected.A, 5))
+  assert.ok(!availableAtCap(g, 0, 5))
+  assert.ok(availableAtCap(g, 0, 10))
+})
+
+test("grille réelle : moteur quotidien exact au plafond de 10 % = fiche (1,20 / 1,23)", (t) => {
+  let g: GridResponse
+  try {
+    g = JSON.parse(readFileSync(new URL("../../long_short_stoxx600/resultats/grille_v3.json", import.meta.url), "utf8")) as GridResponse
+  } catch {
+    t.skip("grille_v3.json absent")
+    return
+  }
+  assert.ok(g.dailyExact, "bloc dailyExact absent : lancer export_plafonds_v3.py")
+  assert.equal(g.dailyExact.referenceCapPct, g.rules.maxWeightPct)
+  for (const id of ["A", "B"] as const) assert.equal(g.dailyExact.stats[id].length, g.dailyExact.capsPct.length)
+  close(exactStats(g, g.selected.A, 10)!.sharpe, 1.2, 0.005)
+  close(exactStats(g, g.selected.B, 10)!.sharpe, 1.23, 0.005)
+  // Turnover de la fiche, p. 6 : 29,4 et 13,1 × capital par an.
+  close(exactStats(g, g.selected.A, 10)!.turnover, 29.4, 0.05)
+  close(exactStats(g, g.selected.B, 10)!.turnover, 13.1, 0.05)
+})
+

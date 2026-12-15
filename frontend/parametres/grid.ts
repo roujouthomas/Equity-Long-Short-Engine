@@ -1,6 +1,6 @@
 // Calculs sur la grille des candidats (onglet Paramètres). Fonctions pures, testées dans grid.test.ts.
 // Unités : celles de GridResponse (types.ts) — décimaux annuels, Sharpe annualisé, turnover × capital / an, poids en %.
-import type { GridResponse, GridStructure, GridWeights, StrategyId } from "../types.ts"
+import type { ExactStats, GridResponse, GridStructure, GridWeights, StrategyId } from "../types.ts"
 
 export type Choice = { structure: number; weights: number; riskReduction: number }
 
@@ -164,3 +164,25 @@ export const strategyOf = (grid: GridResponse, row: number): StrategyId | null =
   grid.selected.A === row ? "A" : grid.selected.B === row ? "B" : null
 
 export const weightsLabel = (w: GridWeights) => `${w.lowRisk} / ${w.dividendYield} / ${w.momentum} %`
+
+/** Plafonds par titre proposés au PM, en % ; à défaut, seulement celui de la grille. */
+export function capOptions(grid: GridResponse): number[] {
+  return grid.dailyExact?.capsPct ?? [grid.rules.maxWeightPct]
+}
+
+/**
+ * Chiffres du moteur quotidien exact pour la ligne `row` si c’est A ou B et que le plafond a été simulé ; null sinon.
+ * Les autres candidats n’existent qu’en approximation mensuelle, au plafond de la grille.
+ */
+export function exactStats(grid: GridResponse, row: number, capPct: number): ExactStats | null {
+  const id = strategyOf(grid, row)
+  const d = grid.dailyExact
+  if (!id || !d) return null
+  const i = d.capsPct.indexOf(capPct)
+  return i < 0 ? null : d.stats[id][i] ?? null
+}
+
+/** Vrai si le candidat est calculable au plafond demandé : celui de la grille pour tous, les autres pour A et B seulement. */
+export function availableAtCap(grid: GridResponse, row: number, capPct: number): boolean {
+  return capPct === grid.rules.maxWeightPct || exactStats(grid, row, capPct) !== null
+}
