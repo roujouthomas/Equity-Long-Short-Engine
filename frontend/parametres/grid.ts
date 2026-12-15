@@ -139,7 +139,7 @@ export function heatmap(grid: GridResponse, structure: number, riskReduction: nu
 /** Règle de choix de A dans le notebook : meilleur Sharpe sans réduction du risque, bêta réalisé dans la tolérance. */
 export function pickA(grid: GridResponse) {
   const c = grid.candidates
-  const none = grid.dimensions.riskReductions.indexOf("aucune")
+  const none = grid.dimensions.riskRules.indexOf("none")
   let best = -1
   for (let i = 0; i < c.sharpe.length; i++) {
     if (c.riskReduction[i] !== none || !betaOk(c.beta[i]!, grid.rules.betaTolerance)) continue

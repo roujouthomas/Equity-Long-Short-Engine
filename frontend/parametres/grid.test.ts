@@ -22,20 +22,21 @@ function tiny(): GridResponse {
     { volDefinition: "bêta", momentumDefinition: "12-1", weighting: "invvol", minHoldMonths: 0 },
     { volDefinition: "1y", momentumDefinition: "3m", weighting: "equal", minHoldMonths: 3 },
   ]
-  const c = { structure: [] as number[], weights: [] as number[], riskReduction: [] as number[], sharpe: [] as number[], annualReturn: [] as number[],
+  const c = { key: [] as string[], structure: [] as number[], weights: [] as number[], riskReduction: [] as number[], sharpe: [] as number[], annualReturn: [] as number[],
     volatility: [] as number[], maxDrawdown: [] as number[], beta: [] as number[], turnover: [] as number[], sharpeFirstHalf: [] as number[], sharpeSecondHalf: [] as number[] }
   for (let rr = 0; rr < 2; rr++) for (let s = 0; s < 2; s++) for (let w = 0; w < 3; w++) {
-    c.structure.push(s); c.weights.push(w); c.riskReduction.push(rr)
+    c.key.push(`s${s}.w${w}.${rr ? "vt6" : "none"}`); c.structure.push(s); c.weights.push(w); c.riskReduction.push(rr)
     c.sharpe.push(1 + 0.1 * w - 0.5 * s + 0.05 * rr)
     c.annualReturn.push(0.1); c.volatility.push(rr ? 0.08 : 0.16); c.maxDrawdown.push(rr ? -0.12 : -0.3)
     c.beta.push(s === 0 && w === 2 && rr === 0 ? 0.3 : 0.02); c.turnover.push(20); c.sharpeFirstHalf.push(1); c.sharpeSecondHalf.push(0.5)
   }
   return {
+    engine: "monthly-approx", count: 12,
     source: { provider: "test", extractedOn: "2026-12-09", engine: "test" }, units: {}, limits: [],
     period: { start: "2011-01", end: "2026-11", months: 191, halfSplit: "2019-01" },
     rules: { spreadBps: 4, hedgeSpreadBps: 1, repoBps: 40, repoAddsEster: true, indexDividendPct: 3.5, betaTolerance: 0.1, drawdownTarget: -0.2,
       maxWeightPct: 10, longCount: 20, shortCount: 20, convertToEur: false, hedgeHorizonDays: 5, hedgeShrink: 0 },
-    dimensions: { structures, weights, riskReductions: ["aucune", "vol cible 6%"] },
+    dimensions: { structures, weights, riskReductions: ["aucune", "vol cible 6%"], riskRules: ["none", "vt6"] },
     candidates: c,
     selected: { A: 1, B: 7 },
     walkForward: {
@@ -122,6 +123,12 @@ test("grille réelle : A et B du notebook retrouvés, paramètres de la fiche", 
   const g = JSON.parse(readFileSync(new URL("../../long_short_stoxx600/resultats/grille_v3.json", import.meta.url), "utf8")) as GridResponse
   const n = g.candidates.sharpe.length
   for (const field of Object.keys(g.candidates) as (keyof GridResponse["candidates"])[]) assert.equal(g.candidates[field].length, n, field)
+  assert.equal(g.count, n)
+  assert.equal(g.candidates.key.length, n)
+  assert.equal(new Set(g.candidates.key).size, n)
+  // Clés de backend/API.md (issue #16).
+  assert.equal(g.candidates.key[g.selected.A], "beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.none")
+  assert.equal(g.candidates.key[g.selected.B], "beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.vt6")
   assert.equal(n, g.dimensions.structures.length * g.dimensions.weights.length * g.dimensions.riskReductions.length)
   assert.equal(pickA(g), g.selected.A)
   assert.equal(pickB(g), g.selected.B)

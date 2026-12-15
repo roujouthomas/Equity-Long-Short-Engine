@@ -9,6 +9,9 @@ Usage (numpy, pandas et matplotlib requis, comme pour le notebook) :
     cd long_short_stoxx600/data/stoxx600_extraction && gunzip -k *.csv.gz && cd -
     python3 long_short_stoxx600/resultats/export_grille_v3.py long_short_stoxx600/data/stoxx600_extraction
 
+Pour seulement recalculer les clés de candidat d’un export existant :
+    python3 long_short_stoxx600/resultats/export_grille_v3.py --cles
+
 Unités du JSON : rendements, volatilités et drawdowns en décimal annuel (0.1 = 10 %) ; Sharpe sans unité
 (excès sur ESTER, annualisé) ; turnover en multiple du capital par an ; poids des piliers en %.
 Les statistiques sont celles de l'approximation mensuelle qui sert au classement dans le notebook
@@ -106,6 +109,28 @@ EXPORT_RESULT = {
 '''
 
 
+# Clés de candidat (backend/API.md, issue #16) : libellés du notebook -> identifiants stables.
+CLE_FAIBLE_RISQUE = {"base": "vol30d_1y", "1y": "vol1y", "60d+1y": "vol60d_1y", "126d": "vol126d",
+                     "baissière": "downvol1y", "bêta": "beta1y", "1y+bêta": "vol1y_beta1y"}
+CLE_MOMENTUM = {"base": "mom15d_3m", "3m": "mom3m", "6m": "mom6m", "12-1": "mom12_1",
+                "6m+12-1": "mom6m_12_1", "12-1 & retour 1m": "mom12_1_rev1m"}
+CLE_PONDERATION = {"equal": "eq", "invvol": "ivol"}
+CLE_REGLE = {"aucune": "none", "vol cible 6%": "vt6", "vol cible 8%": "vt8", "vol cible 10%": "vt10"}
+
+
+def avec_cles(out: dict) -> dict:
+    """Ajoute engine, count, dimensions.riskRules et la colonne candidates.key."""
+    d, c = out["dimensions"], out["candidates"]
+    d["riskRules"] = [CLE_REGLE[r] for r in d["riskReductions"]]
+    st = [f'{CLE_FAIBLE_RISQUE[x["volDefinition"]]}.{CLE_MOMENTUM[x["momentumDefinition"]]}.'
+          f'{CLE_PONDERATION[x["weighting"]]}.h{x["minHoldMonths"]}' for x in d["structures"]]
+    w = [f'w{x["lowRisk"]}-{x["dividendYield"]}-{x["momentum"]}' for x in d["weights"]]
+    c["key"] = [f"{st[s]}.{w[k]}.{d['riskRules'][r]}" for s, k, r in zip(c["structure"], c["weights"], c["riskReduction"])]
+    out["engine"] = "monthly-approx"
+    out["count"] = len(c["key"])
+    return out
+
+
 def main(data_dir: str) -> None:
     nb = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
     cells = [(i, "".join(c["source"])) for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and i <= DERNIERE_CELLULE]
@@ -136,12 +161,16 @@ def main(data_dir: str) -> None:
         ],
         **ns["EXPORT_RESULT"],
     }
+    avec_cles(out)
     SORTIE.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     n = len(out["candidates"]["sharpe"])
     print(f"{n} candidats écrits dans {SORTIE} ({SORTIE.stat().st_size / 1e6:.1f} Mo)", file=sys.stderr)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if sys.argv[1:] == ["--cles"]:  # ajoute les clés à un export existant, sans relancer le notebook
+        SORTIE.write_text(json.dumps(avec_cles(json.loads(SORTIE.read_text(encoding="utf-8"))), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    elif len(sys.argv) != 2:
         raise SystemExit(__doc__)
-    main(sys.argv[1])
+    else:
+        main(sys.argv[1])

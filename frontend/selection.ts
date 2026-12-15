@@ -1,10 +1,12 @@
 // Candidat choisi dans l’onglet Paramètres, partagé avec le reste de l’app (Stratégies, portefeuille, rapport client).
 // Conservé dans localStorage ; les autres onglets lisent getSelection() ou écoutent onSelection().
-import type { GridStructure, GridWeights, StrategyId } from "./types.ts"
+import type { CandidateKey, GridStructure, GridWeights, StrategyId } from "./types.ts"
 
 export type Selection = {
   /** Ligne dans la grille (GridResponse.candidates). */
   row: number
+  /** Clé du candidat, utilisable dans /api/strategies/{clé}/… (backend/API.md). */
+  key: CandidateKey
   /** A ou B si le candidat est l’une des deux stratégies retenues, null sinon. */
   strategy: StrategyId | null
   structure: GridStructure
@@ -17,7 +19,7 @@ export type Selection = {
   chosenAt: string
 }
 
-const KEY = "workshop.selection.v1"
+const KEY = "workshop.selection.v2"
 const EVENT = "workshop:selection"
 
 export function getSelection(): Selection | null {

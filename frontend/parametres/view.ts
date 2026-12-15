@@ -71,7 +71,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
   const src = grid.source
   content.innerHTML = `
     <div class="heading"><div><h1>Paramètres</h1>
-      <p>${int.format(perRule)} candidats × ${grid.dimensions.riskReductions.length} règles de réduction du risque · ${escape(grid.period.start)} → ${escape(grid.period.end)} · en échantillon</p></div></div>
+      <p>${int.format(perRule)} combinaisons × ${grid.dimensions.riskReductions.length} règles de réduction du risque = ${int.format(n)} candidats · ${escape(grid.period.start)} → ${escape(grid.period.end)} · en échantillon</p></div></div>
     ${mode === "prerecorded" ? `<p class="notice" role="note"><strong>Grille préenregistrée.</strong> L’API du moteur ne répond pas : export du notebook (<code>long_short_stoxx600/resultats/grille_v3.json</code>, produit par <code>export_grille_v3.py</code>).</p>` : ""}
     <div class="strategy-layout">
       <div class="strategy-main">
@@ -134,6 +134,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
 
         <section class="panel use-panel" aria-labelledby="use-title">
           <header class="panel-header panel-heading"><h2 id="use-title">Utiliser ce candidat</h2></header>
+          <p class="small">Clé : <code id="cand-key"></code></p>
           <p class="muted small">Le candidat choisi est transmis aux autres onglets (Stratégies, portefeuille, rapport client).</p>
           <div class="use-row"><button type="button" id="use" class="primary">Choisir ce candidat</button><span id="use-status" role="status"></span></div>
         </section>
@@ -298,6 +299,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
     drawHeat()
     drawScatterChart()
     $<HTMLButtonElement>("#use").disabled = row === null
+    $("#cand-key").textContent = row === null ? "—" : grid.candidates.key[row]!
     const current = getSelection()
     $("#use-status").textContent = current && current.row === row && current.spreadBps === state.spreadBps ? "candidat actuellement transmis à l’app" : ""
   }
@@ -338,7 +340,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
     const ch = choiceOf(grid, row)
     const st = statsOf(grid, row)
     setSelection({
-      row, strategy: strategyOf(grid, row),
+      row, key: grid.candidates.key[row]!, strategy: strategyOf(grid, row),
       structure: grid.dimensions.structures[ch.structure]!, weights: grid.dimensions.weights[ch.weights]!,
       riskReduction: grid.dimensions.riskReductions[ch.riskReduction]!,
       stats: { sharpe: adj(row), annualReturn: returnAtSpread(st.annualReturn, st.turnover, ref, state.spreadBps), volatility: st.volatility,

@@ -12,6 +12,9 @@ import { attachReadout, barChart, lineChart, type LineSeries } from "./charts.ts
 export const UNIVERSE_LABEL = "Univers actuel équipondéré (biaisé par le survivant)"
 const STOXX_LABEL = "STOXX 600 (indice de prix)"
 const PRERECORDED_MESSAGE = "scénario préenregistré, recalcul disponible en local seulement"
+// Le dividende de l’indice demande le notionnel de couverture du moteur (issue #7) : l’API renvoie 400 sinon.
+const INDEX_DIV_LOCKED = true
+const INDEX_DIV_MESSAGE = "Dividende de l’indice fixé à 3,5 %/an : son recalcul arrive avec le module moteur (issue #7)."
 
 const decimal = (digits: number) => new Intl.NumberFormat("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits })
 const fmt = { 0: decimal(0), 1: decimal(1), 2: decimal(2) }
@@ -128,9 +131,10 @@ function mount(content: HTMLElement, loaded: Loaded) {
           <div class="controls">
             ${slider("spreadBps", "Spread bid-ask", sliderUnits.spreadBps, state.params.spreadBps, !recalc)}
             ${slider("repoBps", "Coût du short (repo)", sliderUnits.repoBps, state.params.repoBps, !recalc)}
-            ${slider("indexDivPct", "Dividende de l’indice (couverture)", sliderUnits.indexDivPct, state.params.indexDivPct, !recalc)}
+            ${slider("indexDivPct", "Dividende de l’indice (couverture)", sliderUnits.indexDivPct, state.params.indexDivPct, !recalc || INDEX_DIV_LOCKED)}
           </div>
           ${recalc ? "" : `<p class="notice compact" role="note">${PRERECORDED_MESSAGE}${demo ? " (l’API du moteur ne répond pas)" : ""}.</p>`}
+          ${recalc && INDEX_DIV_LOCKED ? `<p class="notice compact" role="note">${INDEX_DIV_MESSAGE}</p>` : ""}
         </section>
         <div class="chart-grid">
           <figure class="panel chart-panel" id="value-figure"></figure>
