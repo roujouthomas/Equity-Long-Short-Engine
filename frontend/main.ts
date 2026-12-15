@@ -21,7 +21,7 @@ function renderResearch(data: WorkshopSnapshot) {
   const countries = [...new Set(data.issuers.flatMap((issuer) => issuer.country ?? []))]
     .sort((a, b) => countryName(a).localeCompare(countryName(b), "en-GB"))
   content.innerHTML = `
-    <div class="heading"><div><h1 id="universe-title">Research</h1><p>${data.issuers.length} issuers · Financial Modeling Prep</p></div></div>
+    <div class="heading"><div><h1 id="universe-title">Research</h1><p>${data.issuers.length} issuers · Financial Modeling Prep and STOXX 600 extraction (Yahoo Finance)</p></div></div>
     <section aria-labelledby="universe-title">
       <div class="filters">
         <label>Issuer<input id="search" type="search" placeholder="Name, ticker or ISIN" autocomplete="off"></label>
