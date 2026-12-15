@@ -48,12 +48,12 @@ COLONNES_NOTEBOOK = ("long_pnl", "short_pnl", "repo", "tc", "hedge", "hedge_tc",
 TOL_RETS_V3 = 5e-6 + 1e-12
 TOL_ATTRIBUTION = 1e-9
 
-# Moteur en euros (convert_to_eur=True, issue #17), sur les données versionnées. Instantané pris le
-# 14 décembre 2026 avec ce module, identique au bit près au notebook réglé sur CONVERT_TO_EUR = True
+# Moteur en euros (convert_to_eur=True, issue #17), sur les données versionnées. Instantané repris le
+# 15 décembre 2026, après correction du double comptage du dividende (issue #18), avec ce module, identique au bit près au notebook réglé sur CONVERT_TO_EUR = True
 # (voir ModuleIdentiqueAuNotebook). Ces chiffres ne sont pas ceux de la fiche, qui est en devise locale.
 INSTANTANE_EUR = {
-    "A": {"sharpe": 1.109384, "ret": 0.205657, "vol": 0.178978, "maxdd": -0.288615, "beta": -0.033472, "frais": 2.226331, "turnover": 29.392916},
-    "B": {"sharpe": 1.119784, "ret": 0.093953, "vol": 0.077708, "maxdd": -0.135158, "beta": -0.006218, "frais": 0.950748, "turnover": 12.7654},
+    "A": {"sharpe": 0.95345, "ret": 0.172736, "vol": 0.178796, "maxdd": -0.293036, "beta": -0.027058, "frais": 2.228126, "turnover": 29.427017},
+    "B": {"sharpe": 0.971012, "ret": 0.081252, "vol": 0.077488, "maxdd": -0.136708, "beta": -0.003453, "frais": 0.949481, "turnover": 12.752182},
 }
 
 
@@ -224,6 +224,35 @@ class ModuleDonneesSynthetiques(unittest.TestCase):
                 for cle, v in nr.INSTANTANE_SYNTHETIQUE[strat].items():
                     with self.subTest(strategie=strat, grandeur=cle):
                         self.assertAlmostEqual(obtenu[cle], v, delta=nr.TOL_INSTANTANE)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+@unittest.skipUnless(NUMPY_PANDAS, MSG_NUMPY)
+@unittest.skipUnless(ref.DONNEES_SYNTHETIQUES.is_file(), f"{ref.DONNEES_SYNTHETIQUES} absent")
+class CouvertureSansDoubleComptage(unittest.TestCase):
+    """Issue #18 : avec l'ETF dividendes réinvestis, la couverture n'ajoute pas les 3,5 %/an de dividende."""
+
+    def test_dividende_ajoute_seulement_a_un_indice_de_prix(self):
+        tmp, dossier = _extraire_synthetique()
+        try:
+            eng = load_engine(dossier)
+            self.assertIn("dividendes réinvestis", eng.market.bench_name)
+            self.assertEqual(eng.hedge.index_div_yield, 0.0)
+            # P&L du future par mois = indice − taux sans risque, sans dividende
+            np.testing.assert_allclose(eng.hedge.hunit, eng.market.bench - eng.market.hold_rf, atol=1e-15)
+            # indice de prix (pas de benchmark_monthly) : le dividende de la config s'ajoute, 3,5 %/an
+            avec = load_engine(dossier, index_div_yield=0.035)
+            np.testing.assert_allclose(avec.hedge.hunit - eng.hedge.hunit, 0.035 / 12, atol=1e-15)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_double_comptage_gonfle_la_performance(self):
+        tmp, dossier = _extraire_synthetique()
+        try:
+            sans = summary(load_engine(dossier), A)["stats"]["ret"]
+            avec = summary(load_engine(dossier, index_div_yield=0.035), A)["stats"]["ret"]
+            self.assertGreater(avec, sans)  # la couverture est en moyenne acheteuse de l'indice
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

@@ -316,11 +316,11 @@ function mount(content: HTMLElement, loaded: Loaded) {
     content.querySelector("#limits")!.innerHTML = `
       <details ${matchMedia("(max-width: 880px)").matches ? "" : "open"} class="limits-box">
         <summary><h2 id="limits-title">Limites</h2>
-          <span class="limits-short">Sharpe en validation glissante ${num(wf("A") ?? 0.42)} (A) et ${num(wf("B") ?? 0.5)} (B) · biais du survivant · A −24 % en juillet 2025 sur un seul titre</span></summary>
+          <span class="limits-short">Sharpe en validation glissante ${num(wf("A") ?? 0.4)} (A) et ${num(wf("B") ?? 0.44)} (B) · biais du survivant · A −24,5 % en juillet 2025 sur un seul titre</span></summary>
         <ul>
-          <li><strong>Chiffres en échantillon optimistes.</strong> Les paramètres ont été choisis sur l’historique qui les évalue. En validation glissante : Sharpe ${num(wf("A") ?? 0.42)} pour A et ${num(wf("B") ?? 0.5)} pour B.</li>
+          <li><strong>Chiffres en échantillon optimistes.</strong> Les paramètres ont été choisis sur l’historique qui les évalue. En validation glissante : Sharpe ${num(wf("A") ?? 0.4)} pour A et ${num(wf("B") ?? 0.44)} pour B.</li>
           <li><strong>Biais du survivant.</strong> L’univers est l’ensemble des titres actuels du STOXX 600.</li>
-          <li><strong>Un seul titre.</strong> Le pire mois de A (−24 % en juillet 2025) vient d’un seul titre shorté.</li>
+          <li><strong>Un seul titre.</strong> Le pire mois de A (−24,5 % en juillet 2025) vient d’un seul titre shorté.</li>
         </ul>
         <h3>Limites renvoyées par l’API</h3>
         ${apiLimits.length ? `<ul>${apiLimits.map((l) => `<li>${escape(l)}</li>`).join("")}</ul>`

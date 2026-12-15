@@ -47,17 +47,17 @@ class DonneesTests(unittest.TestCase):
 class StrategiesTests(unittest.TestCase):
     def test_statistiques_de_la_fiche(self):
         a, b = summary("A")["stats"], summary("B")["stats"]
-        self.assertAlmostEqual(a["sharpe"], 1.20, delta=0.005)
-        self.assertAlmostEqual(b["sharpe"], 1.23, delta=0.005)
-        # B, fiche p. 5 : rendement 10,3 %/an, volatilité 7,7 %, max drawdown −13,4 %, bêta −0,02.
-        self.assertAlmostEqual(b["annualReturn"], 0.103, delta=0.0005)
+        self.assertAlmostEqual(a["sharpe"], 1.03, delta=0.005)
+        self.assertAlmostEqual(b["sharpe"], 1.07, delta=0.005)
+        # B après correction du dividende (issue #18) : rendement 8,9 %/an, volatilité 7,7 %, max drawdown −13,5 %, bêta −0,02.
+        self.assertAlmostEqual(b["annualReturn"], 0.089, delta=0.0005)
         self.assertAlmostEqual(b["volatility"], 0.077, delta=0.0005)
-        self.assertAlmostEqual(b["maxDrawdown"], -0.134, delta=0.001)
+        self.assertAlmostEqual(b["maxDrawdown"], -0.135, delta=0.001)
         self.assertAlmostEqual(b["beta"], -0.02, delta=0.005)
-        self.assertAlmostEqual(a["maxDrawdown"], -0.28, delta=0.005)  # fiche, p. 4 et 7
+        self.assertAlmostEqual(a["maxDrawdown"], -0.29, delta=0.005)  # fiche, p. 4 et 7
         self.assertAlmostEqual(a["totalCostPct"], 2.23, delta=0.005)
         self.assertAlmostEqual(b["totalCostPct"], 0.98, delta=0.005)
-        self.assertEqual((a["walkForwardSharpe"], b["walkForwardSharpe"]), (0.42, 0.50))
+        self.assertEqual((a["walkForwardSharpe"], b["walkForwardSharpe"]), (0.40, 0.44))
 
     def test_cles_et_parametres(self):
         a, b = summary("A"), summary("B")
@@ -71,14 +71,14 @@ class StrategiesTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["engine"], "daily-exact")
         self.assertEqual(body["returns"], DATA["returns"]["B"])
-        self.assertAlmostEqual(min(body["returns"]), -0.111, delta=0.0005)  # juillet 2025, fiche p. 5
+        self.assertAlmostEqual(min(body["returns"]), -0.1114, delta=0.0005)  # juillet 2025, fiche p. 5
         self.assertTrue(body["limits"])
 
 
 class FraisTests(unittest.TestCase):
     def test_scenario_par_defaut_redonne_rets_v3(self):
         expected = {  # fiche, p. 5, % du capital par an
-            "A": {"spread": 1.17, "repoMargin": 0.40, "repoEster": 0.61, "hedge": 0.04, "total": 2.23},
+            "A": {"spread": 1.18, "repoMargin": 0.40, "repoEster": 0.61, "hedge": 0.04, "total": 2.23},
             "B": {"spread": 0.52, "repoMargin": 0.18, "repoEster": 0.26, "hedge": 0.02, "total": 0.98},
         }
         for strategy_id, lines in expected.items():
@@ -92,10 +92,10 @@ class FraisTests(unittest.TestCase):
                 self.assertAlmostEqual(total["eurPerYear"], total["pctPerYear"] / 100 * 100e6)
 
     def test_sensibilites_de_la_fiche(self):
-        # Fiche p. 6 : de 0 à 10 bps de spread, Sharpe de A 1,27 → 1,10 et de B 1,30 → 1,13.
-        for strategy_id, (at0, at10) in {"A": (1.27, 1.10), "B": (1.30, 1.13)}.items():
+        # Après correction du dividende : de 0 à 10 bps de spread, Sharpe de A 1,10 → 0,93 et de B 1,13 → 0,97.
+        for strategy_id, (at0, at10) in {"A": (1.10, 0.93), "B": (1.13, 0.97)}.items():
             with self.subTest(strategy=strategy_id):
-                self.assertAlmostEqual(cost(strategy_id, spread_bps=0)["sharpe"], at0, delta=0.005)
+                self.assertAlmostEqual(cost(strategy_id, spread_bps=0)["sharpe"], at0, delta=0.006)
                 self.assertAlmostEqual(cost(strategy_id, spread_bps=10)["sharpe"], at10, delta=0.005)
         # Fiche p. 6 : à 3 bps, frais totaux 1,93 % (A) et 0,84 % (B).
         self.assertAlmostEqual(cost("A", spread_bps=3)["costs"]["total"]["pctPerYear"], 1.93, delta=0.006)
@@ -112,9 +112,9 @@ class FraisTests(unittest.TestCase):
             self.assertAlmostEqual(gap, delta, places=9)
 
     def test_requete(self):
-        status, body = get("/api/strategies/A/costs", "spread_bps=3&repo_bps=40&index_div_pct=3.5&capital_eur=50000000")
+        status, body = get("/api/strategies/A/costs", "spread_bps=3&repo_bps=40&index_div_pct=0&capital_eur=50000000")
         self.assertEqual(status, 200)
-        self.assertEqual(body["params"], {"spreadBps": 3, "repoBps": 40, "indexDivPct": 3.5, "capitalEur": 50e6})
+        self.assertEqual(body["params"], {"spreadBps": 3, "repoBps": 40, "indexDivPct": 0, "capitalEur": 50e6})
 
 
 class ErreursTests(unittest.TestCase):

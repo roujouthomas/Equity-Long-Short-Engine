@@ -236,10 +236,10 @@ class FraisTurnoverDonneesReelles(unittest.TestCase):
 # frais et du turnover quand les données réelles ne sont pas là. Frais et composantes
 # en % du capital par an, turnover en multiple du capital par an.
 INSTANTANE_SYNTHETIQUE = {
-    "A": {"frais": 2.511189, "spread": 1.209962, "repo_40": 0.400727, "repo_ester": 0.887010,
-          "couverture": 0.013490, "turnover": 30.249049, "facteur_moyen": 1.0},
-    "B": {"frais": 1.574079, "spread": 0.763972, "repo_40": 0.250311, "repo_ester": 0.550872,
-          "couverture": 0.008923, "turnover": 19.099310, "facteur_moyen": 0.624023},
+    "A": {"frais": 2.511429, "spread": 1.210202, "repo_40": 0.400727, "repo_ester": 0.887010,
+          "couverture": 0.013490, "turnover": 30.255060, "facteur_moyen": 1.0},
+    "B": {"frais": 1.573294, "spread": 0.763477, "repo_40": 0.250106, "repo_ester": 0.550794,
+          "couverture": 0.008916, "turnover": 19.086924, "facteur_moyen": 0.623516},
 }
 # Le calcul est déterministe ; la tolérance absorbe seulement les écarts d'arrondi
 # flottant entre versions de numpy/pandas et l'arrondi à 6 décimales de l'instantané.

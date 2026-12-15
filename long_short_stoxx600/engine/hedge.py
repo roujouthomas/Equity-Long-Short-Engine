@@ -37,7 +37,17 @@ class Hedge:
     table: pd.DataFrame     # bêta réalisé selon la mesure (choix « auto »)
 
 
+def bench_is_total_return(market):
+    """Vrai quand la série de référence contient déjà les dividendes (ETF dividendes réinvestis)."""
+    return "dividendes réinvestis" in market.bench_name
+
+
 def hedge_unit(market, index_div_yield):
+    """Rendement mensuel en excès du future : indice + dividende − taux sans risque.
+
+    ``index_div_yield`` (par an) ne s'ajoute que si l'indice est un indice de prix. Avec une série
+    dividendes réinvestis, il vaut 0 : sinon le dividende est compté deux fois (issue #18).
+    """
     return market.bench + index_div_yield / 12 - market.hold_rf
 
 
@@ -102,7 +112,10 @@ def realized_beta(ex, mk):
 def prepare_hedge(market, index_div_yield=None):
     """Choisit la mesure du bêta (h, s) comme le notebook et renvoie la couverture prête à l'emploi."""
     cfg = market.cfg
-    div = cfg.index_div_yield if index_div_yield is None else index_div_yield
+    if index_div_yield is not None:
+        div = index_div_yield
+    else:
+        div = 0.0 if bench_is_total_return(market) else cfg.index_div_yield
     hunit = hedge_unit(market, div)
     mkt_ex = market.bench - market.hold_rf
     repo = repo_row(market, cfg.repo_bps, cfg.repo_add_rf)
