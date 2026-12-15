@@ -46,7 +46,6 @@ class Market:
     hold_rf: np.ndarray            # taux sans risque du mois, composé
     bench: np.ndarray              # rendement mensuel de l'indice de référence (NaN -> 0)
     bench_name: str
-    bench_is_tr: bool              # série de l'indice déjà dividendes réinvestis (ETF)
     thr: int                       # nombre minimum de titres notés pour investir
     rows: np.ndarray               # lignes de la période commune à tous les candidats
     period_end: np.ndarray
@@ -106,13 +105,13 @@ def build_holding_data(inputs, sig, is_me, features, cfg):
     rf = pd.Series(np.nan, index=dates); bench = pd.Series(np.nan, index=dates)
     rf[v] = rf_index.asof(pd.DatetimeIndex(end[v])).values / rf_index.asof(pd.DatetimeIndex(start[v])).values - 1
     bench[v] = bench_px.asof(pd.DatetimeIndex(end[v])).values / bench_px.asof(pd.DatetimeIndex(start[v])).values - 1
-    bench_name, bench_is_tr = "STOXX 600, indice de prix (colonne STOXX600 de prices_close)", False
+    bench_name = "STOXX 600, indice de prix (colonne STOXX600 de prices_close)"
     if bm is not None and "ret_stoxx600" in bm.columns:
         nxt = pd.Series(dates[1:].tolist() + [pd.NaT], index=dates)
         bench[v] = bm["ret_stoxx600"].reindex(pd.DatetimeIndex(nxt[v])).values
-        bench_name, bench_is_tr = "STOXX 600 dividendes réinvestis, ETF (ret_stoxx600 de benchmark_monthly)", True
+        bench_name = "STOXX 600 dividendes réinvestis, ETF (ret_stoxx600 de benchmark_monthly)"
     return {"PR": PR, "TR": TR, "start": start, "end": end, "valid": valid, "rf": rf, "bench": bench,
-            "bench_name": bench_name, "bench_is_tr": bench_is_tr, "period_end": pd.Series(list(dates[1:]) + [pd.NaT], index=dates)}
+            "bench_name": bench_name, "period_end": pd.Series(list(dates[1:]) + [pd.NaT], index=dates)}
 
 
 def score_np(market, w, lv, mo):
@@ -161,6 +160,6 @@ def load_market(data_dir=DEFAULT_DATA_DIR, cfg=DEFAULT_CONFIG, inputs=None):
         lv_z=lv_z, mo_z=mo_z, dy_z=dy_z, trv=hold["TR"].fillna(0.0).values, vol1y=features["vol_1y"].values,
         valid_rows=valid_rows, pr_d=pr_d, rf_d=rf_d, ps=ps, pe=pe, carry=carry, fxf=fxf,
         hold_rf=np.nan_to_num(hold["rf"].values.astype(float)),
-        bench=np.nan_to_num(hold["bench"].values.astype(float)), bench_name=hold["bench_name"], bench_is_tr=hold["bench_is_tr"],
+        bench=np.nan_to_num(hold["bench"].values.astype(float)), bench_name=hold["bench_name"],
         thr=thr, rows=rows, period_end=hold["period_end"].values,
     )

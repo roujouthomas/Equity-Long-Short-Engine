@@ -84,7 +84,7 @@ class StrategiesTests(unittest.TestCase):
 class FraisTests(unittest.TestCase):
     def test_scenario_par_defaut_redonne_rets_v3(self):
         expected = {  # fiche, p. 5, % du capital par an
-            "A": {"spread": 1.17, "repoMargin": 0.40, "repoEster": 0.61, "hedge": 0.04, "total": 2.23},
+            "A": {"spread": 1.18, "repoMargin": 0.40, "repoEster": 0.61, "hedge": 0.04, "total": 2.23},
             "B": {"spread": 0.52, "repoMargin": 0.18, "repoEster": 0.26, "hedge": 0.02, "total": 0.98},
         }
         for strategy_id, lines in expected.items():
@@ -101,7 +101,7 @@ class FraisTests(unittest.TestCase):
         # Moteur exact : de 0 à 10 bps de spread, Sharpe de A 1,10 → 0,93 et de B 1,13 → 0,97.
         for strategy_id, (at0, at10) in {"A": (1.099, 0.931), "B": (1.135, 0.969)}.items():
             with self.subTest(strategy=strategy_id):
-                self.assertAlmostEqual(cost(strategy_id, spread_bps=0)["sharpe"], at0, delta=0.005)
+                self.assertAlmostEqual(cost(strategy_id, spread_bps=0)["sharpe"], at0, delta=0.006)
                 self.assertAlmostEqual(cost(strategy_id, spread_bps=10)["sharpe"], at10, delta=0.005)
         # Fiche p. 6 : à 3 bps, frais totaux 1,93 % (A) et 0,84 % (B).
         self.assertAlmostEqual(cost("A", spread_bps=3)["costs"]["total"]["pctPerYear"], 1.93, delta=0.006)

@@ -1,5 +1,6 @@
 // Onglet « Stratégies » : pilote le moteur long/short STOXX 600 (A ou B), graphiques, frais et limites.
 import { escape } from "../format.ts"
+import { getSelection } from "../selection.ts"
 import type { ApiEnvelope, CostsResponse, StrategyId, StrategySummary } from "../types.ts"
 import { costBounds, loadCosts, strategiesData, type CostParams, type Loaded } from "./api.ts"
 import {
@@ -91,8 +92,10 @@ function mount(content: HTMLElement, loaded: Loaded) {
   const demo = mode === "demo"
   const recalc = mode === "live"
   const source = strategies.source
+  // Candidat choisi dans l’onglet Paramètres : A ou B est présélectionné ; un autre candidat est signalé.
+  const chosen = getSelection()
   const state: State = {
-    id: "A",
+    id: chosen?.strategy ?? "A",
     params: {
       spreadBps: costBounds.spreadBps.initial,
       repoBps: costBounds.repoBps.initial,
@@ -106,9 +109,14 @@ function mount(content: HTMLElement, loaded: Loaded) {
     ? `<p class="notice demo-notice" role="note"><strong>Données de démonstration.</strong> L’API du moteur ne répond pas : séries tirées de <code>long_short_stoxx600/resultats/rets_v3.csv</code>, frais et turnover de la fiche PDF (scénario par défaut).</p>`
     : mode === "prerecorded" ? `<p class="notice" role="note"><strong>Scénario préenregistré</strong> : JSON statiques produits au build.</p>` : ""
 
+  const chosenNote = chosen && !chosen.strategy
+    ? `<p class="notice selection-note" role="note"><strong>Candidat choisi dans <a href="#parametres">Paramètres</a></strong> : poids ${chosen.weights.lowRisk} / ${chosen.weights.dividendYield} / ${chosen.weights.momentum} %, ${escape(chosen.structure.volDefinition)}, ${escape(chosen.structure.momentumDefinition)}, réduction du risque ${escape(chosen.riskReduction)}. Ses séries mois par mois arriveront avec l’API du moteur : les graphiques ci-dessous montrent A et B.</p>`
+    : ""
+
   content.innerHTML = `
     <div class="heading"><div><h1>Stratégies</h1><p>Long/short bêta-neutre sur le STOXX 600 · après frais · 2011-01 → 2026-11</p></div></div>
     ${banner}
+    ${chosenNote}
     <div class="strategy-layout">
       <div class="strategy-main">
         <div class="strategy-bar">
@@ -310,11 +318,11 @@ function mount(content: HTMLElement, loaded: Loaded) {
     content.querySelector("#limits")!.innerHTML = `
       <details ${matchMedia("(max-width: 880px)").matches ? "" : "open"} class="limits-box">
         <summary><h2 id="limits-title">Limites</h2>
-          <span class="limits-short">Sharpe en validation glissante ${num(wf("A") ?? 0.4)} (A) et ${num(wf("B") ?? 0.44)} (B) · biais du survivant · A −24 % en juillet 2025 sur un seul titre</span></summary>
+          <span class="limits-short">Sharpe en validation glissante ${num(wf("A") ?? 0.4)} (A) et ${num(wf("B") ?? 0.44)} (B) · biais du survivant · A −24,5 % en juillet 2025 sur un seul titre</span></summary>
         <ul>
           <li><strong>Chiffres en échantillon optimistes.</strong> Les paramètres ont été choisis sur l’historique qui les évalue. En validation glissante : Sharpe ${num(wf("A") ?? 0.4)} pour A et ${num(wf("B") ?? 0.44)} pour B.</li>
           <li><strong>Biais du survivant.</strong> L’univers est l’ensemble des titres actuels du STOXX 600.</li>
-          <li><strong>Un seul titre.</strong> Le pire mois de A (−24 % en juillet 2025) vient d’un seul titre shorté.</li>
+          <li><strong>Un seul titre.</strong> Le pire mois de A (−24,5 % en juillet 2025) vient d’un seul titre shorté.</li>
         </ul>
         <h3>Limites renvoyées par l’API</h3>
         ${apiLimits.length ? `<ul>${apiLimits.map((l) => `<li>${escape(l)}</li>`).join("")}</ul>`

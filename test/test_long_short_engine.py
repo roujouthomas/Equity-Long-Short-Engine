@@ -229,6 +229,35 @@ class ModuleDonneesSynthetiques(unittest.TestCase):
 
 
 @unittest.skipUnless(NUMPY_PANDAS, MSG_NUMPY)
+@unittest.skipUnless(ref.DONNEES_SYNTHETIQUES.is_file(), f"{ref.DONNEES_SYNTHETIQUES} absent")
+class CouvertureSansDoubleComptage(unittest.TestCase):
+    """Issue #18 : avec l'ETF dividendes réinvestis, la couverture n'ajoute pas les 3,5 %/an de dividende."""
+
+    def test_dividende_ajoute_seulement_a_un_indice_de_prix(self):
+        tmp, dossier = _extraire_synthetique()
+        try:
+            eng = load_engine(dossier)
+            self.assertIn("dividendes réinvestis", eng.market.bench_name)
+            self.assertEqual(eng.hedge.index_div_yield, 0.0)
+            # P&L du future par mois = indice − taux sans risque, sans dividende
+            np.testing.assert_allclose(eng.hedge.hunit, eng.market.bench - eng.market.hold_rf, atol=1e-15)
+            # indice de prix (pas de benchmark_monthly) : le dividende de la config s'ajoute, 3,5 %/an
+            avec = load_engine(dossier, index_div_yield=0.035)
+            np.testing.assert_allclose(avec.hedge.hunit - eng.hedge.hunit, 0.035 / 12, atol=1e-15)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_double_comptage_gonfle_la_performance(self):
+        tmp, dossier = _extraire_synthetique()
+        try:
+            sans = summary(load_engine(dossier), A)["stats"]["ret"]
+            avec = summary(load_engine(dossier, index_div_yield=0.035), A)["stats"]["ret"]
+            self.assertGreater(avec, sans)  # la couverture est en moyenne acheteuse de l'indice
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+@unittest.skipUnless(NUMPY_PANDAS, MSG_NUMPY)
 class CleDeCandidat(unittest.TestCase):
     def test_cles_de_a_et_b(self):
         self.assertEqual(A.key, "beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.none")

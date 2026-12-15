@@ -35,7 +35,7 @@ FICHE = {
         "name": "Stratégie A (Sharpe)",
         "turnover": 29.4,  # × capital par an, achats + ventes (p. 6)
         "hedgePct": 0.04,  # spread du future, % du capital par an (p. 5)
-        "walkForwardSharpe": 0.40,  # notebook v3, §24
+        "walkForwardSharpe": 0.40,  # notebook §24, après correction du dividende (issue #18)
         "volTargetPct": None,
     },
     "B": {
@@ -75,12 +75,12 @@ UNITS = {
 }
 LIMITS = [
     "Sharpe en échantillon optimiste : paramètres choisis parmi 9 576 candidats sur l'historique qui les évalue. "
-    "En validation glissante, 0,40 (A) et 0,44 (B) (notebook v3, §24).",
+    "En validation glissante, 0,40 (A) et 0,44 (B) (notebook §24).",
     "Univers = composition actuelle du STOXX 600 (biais du survivant).",
     "Le pire mois de A (−24,5 %, juillet 2025) vient d'un seul titre shorté ; ni stop-loss ni coût d'emprunt par titre.",
-    "STOXX 600 dividendes réinvestis (stoxx600Tr) approché par un ETF ; stoxx600 est l'indice de prix.",
+    "STOXX 600 en indice de prix ; stoxx600Tr approche les dividendes réinvestis par un ETF.",
     "Frais recalculés sans le moteur : spread réparti au prorata de l'exposition mensuelle, "
-    "turnover et couverture repris de la fiche ; aucun dividende ajouté à l'indice, déjà dividendes réinvestis (ETF).",
+    "turnover et couverture repris du notebook ; le dividende de l'indice vaut 0 %/an, car la référence contient déjà les dividendes.",
 ]
 
 
@@ -210,7 +210,7 @@ def cost_params(query):
         raise ApiError(400, "capital_eur doit être strictement positif.")
     if abs(params["index_div_pct"] - DEFAULTS["index_div_pct"]) > 1e-9:
         raise ApiError(400, "Le dividende de l'indice ne peut être changé qu'avec le moteur (issue #7) : "
-                            "rets_v3.csv ne contient pas le notionnel de couverture. Valeur actuelle : 0 (dividendes déjà inclus dans l'ETF).")
+                            "rets_v3.csv ne contient pas le notionnel de couverture. Valeur actuelle : 0 %/an (la référence contient déjà les dividendes).")
     return params
 
 

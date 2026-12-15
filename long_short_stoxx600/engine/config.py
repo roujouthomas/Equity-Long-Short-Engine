@@ -1,7 +1,6 @@
 """Paramètres du moteur long/short STOXX 600 (cellule de paramètres du notebook v3, §1).
 
-Les valeurs par défaut sont celles qui produisent resultats/rets_v3.csv (la fiche du 13 décembre
-2026 est antérieure à la correction du dividende de l'indice). Les
+Les valeurs par défaut sont celles qui produisent la fiche et resultats/rets_v3.csv. Les
 paramètres de A et B sont figés : ce fichier ne sert pas à les ré-optimiser.
 
 Hypothèses du moteur (fiche p. 8-9, notebook v3 §21) :
@@ -10,14 +9,14 @@ Hypothèses du moteur (fiche p. 8-9, notebook v3 §21) :
 - spread de 4 bps par unité de notionnel échangé, achat ou vente (``spread_bps``) ;
 - couverture du bêta par un future sur le STOXX 600 : 1 bp par unité de notionnel de
   couverture échangé (``hedge_tc_bps``) ; P&L du future = −bêta × (rendement de l'indice
-  + dividende de l'indice − ESTER) ; le dividende de 3,5 %/an (``index_div_yield``, hypothèse)
-  n'est ajouté que si la série de l'indice est en prix ;
+  + dividende de l'indice − ESTER). Le dividende (``index_div_yield``, 3,5 %/an, hypothèse)
+  ne s'ajoute que si l'indice est un indice de prix ; avec l'ETF dividendes réinvestis, il vaut 0 ;
 - rendements des titres en devise locale par défaut (``convert_to_eur=False``) : c'est la
   convention qui reproduit la fiche. Avec ``convert_to_eur=True``, chaque titre est converti
   en euros sans couverture de change (issue #17) ;
-- indice de référence : quand benchmark_monthly.csv est fourni, le notebook remplace
-  l'indice de prix par ``ret_stoxx600``, qui est l'ETF dividendes réinvestis (issue #18).
-  Aucun dividende n'est alors ajouté dans la couverture (corrigé le 14 décembre 2026).
+- indice de référence : quand benchmark_monthly.csv est fourni, le moteur remplace
+  l'indice de prix par ``ret_stoxx600``, qui est l'ETF dividendes réinvestis. Le dividende
+  de 3,5 % n'est alors plus ajouté (correction de l'issue #18, double comptage).
 """
 from dataclasses import dataclass, field, replace
 

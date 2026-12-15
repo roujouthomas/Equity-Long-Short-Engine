@@ -30,8 +30,8 @@ const common: Omit<StrategyParams, "volTargetPct"> = {
 
 // Fiche, page 5 : % du capital par an. Page 6 : turnover des jambes.
 const fiche = {
-  A: { spread: 1.17, repoMargin: 0.4, repoEster: 0.61, hedge: 0.04, total: 2.23, turnover: 29.4, walkForwardSharpe: 0.4 },
-  B: { spread: 0.52, repoMargin: 0.18, repoEster: 0.26, hedge: 0.02, total: 0.98, turnover: 13.1, walkForwardSharpe: 0.44 },
+  A: { spread: 1.18, repoMargin: 0.4, repoEster: 0.61, hedge: 0.04, total: 2.23, turnover: 29.4, walkForwardSharpe: 0.4 },
+  B: { spread: 0.52, repoMargin: 0.18, repoEster: 0.26, hedge: 0.02, total: 0.97, turnover: 13.1, walkForwardSharpe: 0.44 },
 }
 
 const returnsOf = (id: StrategyId) => table[id]
