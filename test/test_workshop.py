@@ -6,6 +6,7 @@ import unittest
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from backend.extend_universe import extend, new_row
 from backend.workshop import DATA_DIR, export_snapshot, load_workshop
 from backend.server import create_api_server
 
@@ -13,7 +14,7 @@ from backend.server import create_api_server
 class WorkshopTests(unittest.TestCase):
     def test_joins_positions_and_exposures(self):
         data = load_workshop()
-        self.assertEqual(len(data["issuers"]), 209)
+        self.assertEqual(len(data["issuers"]), 612)
         benchmark = data["benchmark"]
         self.assertEqual(len(benchmark["constituents"]), 211)
         self.assertEqual(benchmark["matched"], 209)
@@ -77,3 +78,32 @@ class WorkshopTests(unittest.TestCase):
             finally:
                 api.shutdown()
                 thread.join()
+
+
+class ExtendUniverseTests(unittest.TestCase):
+    def test_new_row_computes_returns_from_prices(self):
+        from datetime import date
+        series = [(date(2025, 12, 11), 100.0), (date(2025, 12, 12), 80.0), (date(2026, 11, 9), 90.0), (date(2026, 12, 9), 99.0)]
+        info = {"name": "X", "sector": "Utilities", "country": "United Kingdom", "currency": "GBp", "mcap_eur": "5000"}
+        row = new_row("X.L", info, series)
+        self.assertEqual(row["country"], "GB")
+        self.assertEqual(row["return1mPercent"], "10.00")
+        self.assertEqual(row["return1yPercent"], "23.75")
+        self.assertEqual(row["vsBenchmarkPoints"], "12.94")
+        self.assertEqual(row["marketCap"], "")
+
+    def test_without_history_returns_are_empty(self):
+        from datetime import date
+        info = {"name": "Y", "sector": "Utilities", "country": "France", "currency": "EUR", "mcap_eur": "5000"}
+        row = new_row("Y.PA", info, [(date(2026, 6, 1), 10.0), (date(2026, 12, 9), 12.0)])
+        self.assertEqual(row["return1yPercent"], "")
+        self.assertEqual(row["vsBenchmarkSince"], "")
+        self.assertEqual(row["marketCap"], "5000")
+
+    def test_extension_keeps_existing_rows_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "universe.csv"
+            path.write_bytes((DATA_DIR / "universe.csv").read_bytes())
+            before = path.read_text(encoding="utf-8")
+            self.assertEqual(extend(path), (612, 0))
+            self.assertEqual(path.read_text(encoding="utf-8"), before)

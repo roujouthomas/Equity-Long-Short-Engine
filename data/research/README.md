@@ -2,7 +2,7 @@
 
 | Fichier | Contenu | Date |
 | --- | --- | --- |
-| [universe.csv](universe.csv) | 209 émetteurs, quelques indicateurs de marché et de bilan, et le titre de la dernière actualité disponible | Données observées jusqu’au 11 décembre 2026 |
+| [universe.csv](universe.csv) | 612 émetteurs : 209 de Financial Modeling Prep (indicateurs de marché et de bilan, dernière actualité, données jusqu’au 11 décembre 2026) et 403 ajoutés depuis l’extraction STOXX 600 (cours et performances seulement, au 9 décembre 2026) | Voir ci-dessous |
 | [positions.csv](positions.csv) | 12 positions fictives et leur poids dans le portefeuille d’exercice | Simulation |
 | [benchmark.csv](benchmark.csv) | 211 constituants et leurs poids de référence, dont deux sans correspondance dans l’univers | 10 décembre 2026 |
 
