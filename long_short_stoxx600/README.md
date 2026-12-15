@@ -12,7 +12,7 @@ Deux stratégies (A : Sharpe ; B : Sharpe avec drawdown limité), paramètres fi
 | `tests/` | Tests du moteur et données synthétiques |
 | `data/` | CSV réels d'entrée du moteur (extraction Yahoo Finance du 9 décembre 2026 : `prices_close`, `metrics_quarterly`, `risk_free`, `universe`, `benchmark_monthly`), compressés en gzip, versionnés à la demande du propriétaire ; mode d'emploi dans `data/README.md` |
 
-Résultats en échantillon, après frais : A Sharpe 1,20 ; B Sharpe 1,23. Validation glissante sans regard vers le futur : 0,42 et 0,50. Univers = titres actuels du STOXX 600 (biais du survivant). Détails dans la fiche.
+Résultats en échantillon, après frais : A Sharpe 1,03 ; B Sharpe 1,07 (corrigés du double comptage du dividende de la couverture, issue #18 ; la fiche PDF porte encore 1,20 et 1,23). Validation glissante sans regard vers le futur : 0,40 et 0,44. Univers = titres actuels du STOXX 600 (biais du survivant). Détails dans la fiche.
 
 ## Module moteur
 
@@ -24,7 +24,7 @@ res.monthly["ret_total"]      # rendements mensuels nets, en décimal
 summary(eng, B)["costsPct"]   # frais par poste, en % du capital par an
 ```
 
-Sur les données versionnées, le module donne les mêmes colonnes mensuelles que le notebook, au bit près. Il retrouve la fiche : Sharpe 1,201 (A) et 1,231 (B), frais 2,23 % et 0,98 %/an, turnover 29,4 et 13,1 × le capital. Par défaut, il calcule en devise locale, comme le notebook versionné. `EngineConfig(convert_to_eur=True)` convertit chaque titre en euros sans couverture : le Sharpe passe alors à 1,11 (A) et 1,12 (B) (issue #17). Hypothèses : `engine/config.py` et `backend/API.md`.
+Sur les données versionnées, le module donne les mêmes colonnes mensuelles que le notebook, au bit près. Après correction de l'issue #18, il donne : Sharpe 1,032 (A) et 1,069 (B), frais 2,23 % et 0,97 %/an, turnover 29,4 et 13,1 × le capital (la fiche PDF, antérieure à la correction, indique 1,201 et 1,231). Par défaut, il calcule en devise locale, comme le notebook versionné. `EngineConfig(convert_to_eur=True)` convertit chaque titre en euros sans couverture : le Sharpe passe alors à 0,95 (A) et 0,97 (B) (issue #17). Hypothèses : `engine/config.py` et `backend/API.md`.
 
 ## Parcours
 
@@ -46,5 +46,5 @@ Le notebook versionné n'a pas de sorties enregistrées. Les résultats chiffré
 - **Devise.** Le propriétaire a décidé le 14 décembre 2026 que tous les rendements sont en euros, titre par titre (convertis en EUR, sans couverture).
   - Le notebook versionné est pourtant réglé sur `CONVERT_TO_EUR = False`.
   - Le fichier de change qu'il lit, `benchmark_monthly.csv`, est désormais dans le dépôt (`data/stoxx600_extraction/benchmark_monthly.csv.gz`).
-  - Vérification faite avec le module moteur : `rets_v3.csv` et les Sharpe 1,20 / 1,23 sont en **devise locale**. Avec la conversion en euros, on obtient 1,11 / 1,12. Décision à prendre : issue #17.
-- **Indice de référence.** La série appelée « STOXX 600 (prix) » dans la fiche et dans `rets_v3.csv` (8,1 %/an) est en fait l'ETF dividendes réinvestis (`ret_stoxx600`). L'indice de prix rend 5,4 %/an. La couverture y ajoute quand même 3,5 %/an de dividende : issue #18.
+  - Vérification faite avec le module moteur : `rets_v3.csv` et les Sharpe 1,03 / 1,07 (après correction de l'issue #18) sont en **devise locale**. Avec la conversion en euros, on obtient 0,95 / 0,97. Décision à prendre : issue #17.
+- **Indice de référence.** La série appelée « STOXX 600 (prix) » dans la fiche et dans `rets_v3.csv` (8,1 %/an) est en fait l'ETF dividendes réinvestis (`ret_stoxx600`). L'indice de prix rend 5,4 %/an. **Corrigé le 15 décembre 2026 (issue #18)** : la couverture n'ajoute plus les 3,5 %/an de dividende quand la référence est l'ETF dividendes réinvestis ; ce double comptage gonflait A et B (Sharpe 1,20 et 1,23 avant, 1,03 et 1,07 après).

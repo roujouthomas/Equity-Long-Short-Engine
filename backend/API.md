@@ -80,9 +80,9 @@ Notebook v3, §1 et §21 ; module `long_short_stoxx600/engine/config.py`.
 
 - **Short** : ESTER + 40 bps par an sur le notionnel short. Le produit de la vente n'est pas rémunéré.
 - **Spread** : 4 bps par unité de notionnel échangé (achat ou vente, long ou short, rognages au plafond compris).
-- **Couverture** : future sur le STOXX 600, 1 bp par unité de notionnel de couverture échangé. P&L = −bêta × (rendement de l'indice de référence + dividende de l'indice − ESTER). Le dividende de l'indice est une **hypothèse** de 3,5 %/an. Le bêta est mesuré sur 252 jours. Sur ces données, le notebook retient des rendements à 5 jours, sans ramenage vers 1. Il est ensuite multiplié chaque mois par κ, estimé avec le seul passé.
+- **Couverture** : future sur le STOXX 600, 1 bp par unité de notionnel de couverture échangé. P&L = −bêta × (rendement de l'indice de référence + dividende de l'indice − ESTER). Le dividende (hypothèse de 3,5 %/an) ne s'ajoute que si la référence est un indice de prix ; avec l'ETF dividendes réinvestis, il vaut 0 (issue #18, corrigée). Le bêta est mesuré sur 252 jours. Sur ces données, le notebook retient des rendements à 5 jours, sans ramenage vers 1. Il est ensuite multiplié chaque mois par κ, estimé avec le seul passé.
 - **Devise** : par défaut, en devise locale. C'est ce qui reproduit la fiche et `rets_v3.csv`. Option : conversion de chaque titre en euros, sans couverture de change. Décision en cours (issue #17).
-- **Indice de référence** : pour le bêta et la couverture, le notebook utilise `ret_stoxx600`, c'est-à-dire l'ETF dividendes réinvestis, et non l'indice de prix. Les 3,5 % de dividende s'y ajoutent quand même (issue #18).
+- **Indice de référence** : pour le bêta et la couverture, le notebook utilise `ret_stoxx600`, c'est-à-dire l'ETF dividendes réinvestis, et non l'indice de prix. Le dividende de 3,5 % n'est donc plus ajouté (issue #18, corrigée : il était compté deux fois).
 - **Dividendes des titres** : carry de `div_yield / 12` par mois, car le cours de clôture de Yahoo n'est pas ajusté des dividendes.
 
 ## Points à respecter

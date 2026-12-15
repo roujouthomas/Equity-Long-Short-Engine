@@ -21,7 +21,7 @@ OUTPUT = ROOT / "dist" / "api"
 IDS = ("A", "B")
 
 # Scénario de frais de rets_v3.csv (fiche, p. 9) et bornes acceptées (frontend/strategies/api.ts).
-DEFAULTS = {"spread_bps": 4.0, "repo_bps": 40.0, "index_div_pct": 3.5, "capital_eur": 100e6}
+DEFAULTS = {"spread_bps": 4.0, "repo_bps": 40.0, "index_div_pct": 0.0, "capital_eur": 100e6}
 BOUNDS = {"spread_bps": (0.0, 10.0), "repo_bps": (30.0, 100.0), "index_div_pct": (0.0, 6.0)}
 
 # Données absentes de rets_v3.csv, tirées de la fiche (13 décembre 2026).
@@ -30,14 +30,14 @@ FICHE = {
         "name": "Stratégie A (Sharpe)",
         "turnover": 29.4,  # × capital par an, achats + ventes (p. 6)
         "hedgePct": 0.04,  # spread du future, % du capital par an (p. 5)
-        "walkForwardSharpe": 0.42,  # p. 6-7
+        "walkForwardSharpe": 0.40,  # notebook §24, après correction du dividende (issue #18)
         "volTargetPct": None,
     },
     "B": {
         "name": "Stratégie B (Sharpe + drawdown limité)",
         "turnover": 13.1,
         "hedgePct": 0.02,
-        "walkForwardSharpe": 0.50,
+        "walkForwardSharpe": 0.44,
         "volTargetPct": 6,
     },
 }
@@ -70,12 +70,12 @@ UNITS = {
 }
 LIMITS = [
     "Sharpe en échantillon optimiste : paramètres choisis parmi 9 576 candidats sur l'historique qui les évalue. "
-    "En validation glissante, 0,42 (A) et 0,50 (B) (fiche, p. 6-7).",
+    "En validation glissante, 0,40 (A) et 0,44 (B) (notebook §24).",
     "Univers = composition actuelle du STOXX 600 (biais du survivant).",
-    "Le pire mois de A (−24,2 %, juillet 2025) vient d'un seul titre shorté ; ni stop-loss ni coût d'emprunt par titre.",
+    "Le pire mois de A (−24,5 %, juillet 2025) vient d'un seul titre shorté ; ni stop-loss ni coût d'emprunt par titre.",
     "STOXX 600 en indice de prix ; stoxx600Tr approche les dividendes réinvestis par un ETF.",
     "Frais recalculés sans le moteur : spread réparti au prorata de l'exposition mensuelle, "
-    "turnover et couverture repris de la fiche ; le dividende de l'indice reste à 3,5 %/an.",
+    "turnover et couverture repris du notebook ; le dividende de l'indice vaut 0 %/an, car la référence contient déjà les dividendes.",
 ]
 
 
@@ -188,7 +188,7 @@ def cost_params(query):
         raise ApiError(400, "capital_eur doit être strictement positif.")
     if abs(params["index_div_pct"] - DEFAULTS["index_div_pct"]) > 1e-9:
         raise ApiError(400, "Le dividende de l'indice ne peut être changé qu'avec le moteur (issue #7) : "
-                            "rets_v3.csv ne contient pas le notionnel de couverture. Valeur actuelle : 3,5 %/an.")
+                            "rets_v3.csv ne contient pas le notionnel de couverture. Valeur actuelle : 0 %/an (la référence contient déjà les dividendes).")
     return params
 
 

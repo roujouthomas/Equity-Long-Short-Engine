@@ -9,14 +9,14 @@ Hypothèses du moteur (fiche p. 8-9, notebook v3 §21) :
 - spread de 4 bps par unité de notionnel échangé, achat ou vente (``spread_bps``) ;
 - couverture du bêta par un future sur le STOXX 600 : 1 bp par unité de notionnel de
   couverture échangé (``hedge_tc_bps``) ; P&L du future = −bêta × (rendement de l'indice
-  + dividende de l'indice − ESTER), dividende de l'indice supposé à 3,5 %/an
-  (``index_div_yield``, hypothèse) ;
+  + dividende de l'indice − ESTER). Le dividende (``index_div_yield``, 3,5 %/an, hypothèse)
+  ne s'ajoute que si l'indice est un indice de prix ; avec l'ETF dividendes réinvestis, il vaut 0 ;
 - rendements des titres en devise locale par défaut (``convert_to_eur=False``) : c'est la
   convention qui reproduit la fiche. Avec ``convert_to_eur=True``, chaque titre est converti
   en euros sans couverture de change (issue #17) ;
-- indice de référence : quand benchmark_monthly.csv est fourni, le notebook remplace
-  l'indice de prix par ``ret_stoxx600``, qui est l'ETF dividendes réinvestis (issue #18).
-  Le dividende de 3,5 % de la couverture s'y ajoute quand même, comme dans le notebook.
+- indice de référence : quand benchmark_monthly.csv est fourni, le moteur remplace
+  l'indice de prix par ``ret_stoxx600``, qui est l'ETF dividendes réinvestis. Le dividende
+  de 3,5 % n'est alors plus ajouté (correction de l'issue #18, double comptage).
 """
 from dataclasses import dataclass, field, replace
 

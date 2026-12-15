@@ -40,14 +40,16 @@ PROVENANCE = "données Yahoo Finance extraites le 9 décembre 2026, moteur long_
 ENV_DONNEES_MOTEUR = "LS_STOXX600_DONNEES_MOTEUR"
 
 # ---------------------------------------------------------------------------
-# Chiffres de la fiche PDF (moteur quotidien exact, après frais, 2011-01 -> 2026-11)
+# Chiffres de la fiche, recalculés après correction du double comptage du dividende (issue #18)
+# (moteur quotidien exact, après frais, 2011-01 -> 2026-11). Le PDF versionné porte encore les
+# anciens chiffres (A 1,20 ; B 1,23) : il est à régénérer.
 # ---------------------------------------------------------------------------
 # Les valeurs sont recopiées telles qu'imprimées, converties en décimal.
 FICHE_PERF = {
     # page 1 (tableau du résumé), reprise page 3 (fiche A, « Performance »)
-    "A": {"sharpe": 1.201, "ret": 0.220, "vol": 0.175, "maxdd": -0.283, "beta": -0.05},
+    "A": {"sharpe": 1.032, "ret": 0.185, "vol": 0.175, "maxdd": -0.288, "beta": -0.05},
     # page 1 (tableau du résumé), reprise page 5 (fiche B, « Performance »)
-    "B": {"sharpe": 1.231, "ret": 0.103, "vol": 0.077, "maxdd": -0.134, "beta": -0.02},
+    "B": {"sharpe": 1.069, "ret": 0.089, "vol": 0.077, "maxdd": -0.135, "beta": -0.02},
     # page 1, colonne STOXX 600 (prix) : sert de contrôle de la série d'indice
     "STOXX600": {"sharpe": 0.61, "ret": 0.081, "vol": 0.132, "maxdd": -0.230},
 }
@@ -55,13 +57,13 @@ FICHE_PERF = {
 # décimales (1,201 et 1,231) est celle du moteur (section 25 du notebook).
 
 # page 5 (tableau « Frais annuels », ligne « Frais totaux »), en % du capital par an
-FICHE_FRAIS = {"A": 2.23, "B": 0.98}
+FICHE_FRAIS = {"A": 2.23, "B": 0.97}
 # page 1 et page 6 (« Turnover des jambes »), en multiple du capital par an
 FICHE_TURNOVER = {"A": 29.4, "B": 13.1}
 # page 3 et page 5 : pire mois (rendement mensuel total, décimal)
-FICHE_PIRE_MOIS = {"A": -0.242, "B": -0.111}
+FICHE_PIRE_MOIS = {"A": -0.2445, "B": -0.1114}
 # page 2 (graphique) : valeur finale du portefeuille, base 100
-FICHE_VALEUR_FINALE = {"A": 2368, "B": 473, "STOXX600": 345}
+FICHE_VALEUR_FINALE = {"A": 1488, "B": 387, "STOXX600": 345}
 # page 4 (fiche B) et page 5 (« Limites ») : exposition moyenne de B = 44 % du capital
 FICHE_EXPOSITION_MOYENNE_B = 0.44
 # page 5 (« Frais annuels ») : taux sans risque moyen crédité sur le capital, 0,61 %/an
