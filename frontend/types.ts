@@ -362,5 +362,44 @@ export type PositionsResponse = ApiEnvelope & {
   summary: { longPct: number; shortPct: number; grossPct: number; netPct: number; count: number }
 }
 
+// --- Composition figée : GET /api/strategies/{ref}/composition/s{spread}-c{plafond} ---------
+// Série, attribution et positions de tous les mois en une réponse, à charger une fois les paramètres
+// figés (bouton « Choisir ce candidat »). Exemple : api/strategies/A/composition/s4-c10.
+// Sans le dernier segment : spread 4 bps, plafond 10 %. Index : GET /api/compositions.
+
+/** Spread en bps par unité de notionnel échangé ; plafond par titre en % du capital. */
+export type CompositionParams = { spreadBps: number; capPct: number }
+
+export type CompositionResponse = ApiEnvelope & {
+  strategy: StrategyRef
+  /** Clé de grille du candidat (celle de A ou B si `strategy` vaut "A" ou "B"). */
+  key: CandidateKey
+  params: CompositionParams
+  engine: "daily-exact"
+  /** Vrai si la composition vient d’un fichier figé (resultats/compositions/) : servie sans numpy et publiée avec la démo. */
+  frozen: boolean
+  /** Date du figeage (AAAA-MM-JJ), null sinon. */
+  frozenOn: string | null
+  /** Statistiques sur tout l’historique, après frais : Sharpe en excès d’ESTER, le reste en décimal annuel. */
+  stats: { sharpe: number; annualReturn: number; volatility: number; maxDrawdown: number; beta: number }
+  /** Même contenu que SeriesResponse, attribution comprise. */
+  series: Pick<SeriesResponse, "months" | "returns" | "stoxx600" | "stoxx600Tr" | "riskFree"> & { attribution: Attribution }
+  /** Un élément par mois de `series.months`, dans le même ordre : contenu de PositionsResponse sans l’enveloppe. */
+  positions: Omit<PositionsResponse, keyof ApiEnvelope | "strategy">[]
+}
+
+export type CompositionIndexResponse = ApiEnvelope & {
+  /** Compositions servies sans le moteur : A et B au réglage par défaut, puis les candidats figés. */
+  compositions: {
+    strategy: StrategyRef
+    key: CandidateKey
+    params: CompositionParams
+    /** Chemin relatif de la route, à passer tel quel au client de l’API. */
+    path: string
+    frozen: boolean
+    frozenOn: string | null
+  }[]
+}
+
 /** Corps des réponses en erreur (400 paramètre invalide, 404 route ou ressource inconnue). */
 export type ApiError = { error: string }

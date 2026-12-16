@@ -474,6 +474,11 @@ def _route(data, path, query):
     if path == "/api/grid":
         return grid_response()
     parts = path.split("/")
+    if path == "/api/compositions" or (len(parts) in (5, 6) and parts[:3] == ["", "api", "strategies"] and parts[4] == "composition"):
+        from . import compositions
+        if path == "/api/compositions":
+            return compositions.index_response(data)
+        return compositions.composition_response(data, parts[3], parts[5] if len(parts) == 6 else None)
     if len(parts) == 5 and parts[:3] == ["", "api", "strategies"]:
         ref, resource = parts[3], parts[4]
         if ref not in IDS:
@@ -511,6 +516,8 @@ def export_strategies(data, folder=OUTPUT):
             files[f"strategies/{strategy_id}/positions.json"] = positions_index(data, strategy_id)
             for month in data["positions"]["strategies"][strategy_id]["months"]:
                 files[f"strategies/{strategy_id}/positions/{month}.json"] = positions_month(data, strategy_id, month)
+    from . import compositions
+    files.update(compositions.export(data))
     for name, body in files.items():
         path = folder / name
         path.parent.mkdir(parents=True, exist_ok=True)
