@@ -311,3 +311,68 @@ class GrilleEtCandidatsTests(unittest.TestCase):
         for k in (0, 100, len(s["months"]) - 1):
             total = a["long"][k] + a["short"][k] + a["hedge"][k] + a["riskFree"][k] - a["repo"][k] - a["costs"][k]
             self.assertAlmostEqual(total, s["returns"][k], places=5)
+
+
+class SansNumpyTests(unittest.TestCase):
+    """Backend lancé par un Python sans numpy ni pandas (npm run dev avec le python3 du système)."""
+
+    def setUp(self):
+        from unittest import mock
+
+        from backend import live_engine
+        live_engine.candidate_positions.cache_clear()
+        self.addCleanup(live_engine.candidate_positions.cache_clear)
+        # Un module à None dans sys.modules fait échouer son import par ImportError, comme sans numpy.
+        absent = {name: None for name in ("long_short_stoxx600.engine", "long_short_stoxx600.engine.positions")}
+        for patch in (mock.patch.dict("sys.modules", absent), mock.patch.object(live_engine, "_engine", None)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_candidat_503_avec_message(self):
+        for resource, query in (("series", "spread_bps=4&cap_pct=10"), ("positions", "month=2025-07&spread_bps=4&cap_pct=10")):
+            with self.subTest(resource=resource):
+                status, body = handle(DATA, f"/api/strategies/{CLE_A}/{resource}", query)
+                self.assertEqual(status, 503)
+                self.assertIn("numpy et pandas", body["error"])
+                self.assertIn("pip install numpy pandas", body["error"])
+
+    def test_a_et_b_restent_servies(self):
+        self.assertEqual(handle(DATA, "/api/strategies/A/series")[0], 200)
+        self.assertEqual(handle(DATA, "/api/strategies/B/positions", "month=2025-07")[0], 200)
+
+    def test_http_repond_503_en_json(self):
+        with create_api_server(load_workshop(), 0, DATA) as api:
+            thread = threading.Thread(target=api.serve_forever)
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{api.server_port}/api/strategies/{CLE_A}/series?spread_bps=4&cap_pct=10"
+                with self.assertRaises(HTTPError) as error:
+                    urlopen(url, timeout=5)
+                self.assertEqual(error.exception.code, 503)
+                self.assertIn("numpy", json.loads(error.exception.read())["error"])
+            finally:
+                api.shutdown()
+                thread.join()
+
+
+class ErreurInterneTests(unittest.TestCase):
+    def test_exception_imprevue_donne_500_en_json(self):
+        from unittest import mock
+
+        from backend import strategies as engine_api
+
+        def panne(*args):
+            raise RuntimeError("panne simulée")
+
+        with mock.patch.object(engine_api, "handle", panne), mock.patch("traceback.print_exc"), \
+                create_api_server(load_workshop(), 0, DATA) as api:
+            thread = threading.Thread(target=api.serve_forever)
+            thread.start()
+            try:
+                with self.assertRaises(HTTPError) as error:
+                    urlopen(f"http://127.0.0.1:{api.server_port}/api/strategies", timeout=5)
+                self.assertEqual(error.exception.code, 500)
+                self.assertIn("panne simulée", json.loads(error.exception.read())["error"])
+            finally:
+                api.shutdown()
+                thread.join()
