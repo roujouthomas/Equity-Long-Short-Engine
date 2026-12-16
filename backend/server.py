@@ -1,4 +1,5 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import traceback
 from urllib.parse import urlsplit
 
 from . import strategies as engine_api
@@ -29,8 +30,12 @@ def create_api_server(snapshot, port, strategies=None):
             if url.path == ROUTE:
                 status, body = 200, payload
             elif url.path.startswith("/api/"):
-                status, body = engine_api.handle(data, url.path, url.query)
-                body = engine_api.encode(body)
+                try:
+                    status, body = engine_api.handle(data, url.path, url.query)
+                    body = engine_api.encode(body)
+                except Exception as error:
+                    traceback.print_exc()
+                    status, body = 500, engine_api.encode({"error": f"Erreur interne du backend : {type(error).__name__} : {error}"})
             else:
                 self.reply(404, b'{"error":"Ressource introuvable"}')
                 return

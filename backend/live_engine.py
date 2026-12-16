@@ -25,7 +25,8 @@ def _load():
             try:
                 from long_short_stoxx600.engine import load_engine
             except ImportError as error:
-                raise ApiError(503, "Le calcul d'un candidat demande numpy et pandas (backend local, issue #15). "
+                raise ApiError(503, "Le calcul d'un candidat demande numpy et pandas dans le Python qui lance le backend "
+                                    "(python3 -m pip install numpy pandas, puis relancer npm run dev ; issue #15). "
                                     f"Seules A et B sont pré-calculées. Détail : {error}.") from None
             _engine = load_engine()
         return _engine
@@ -44,8 +45,9 @@ def parse(key):
 @lru_cache(maxsize=16)
 def candidate_positions(key, spread_bps, cap_pct):
     """Corps au format de positions_v3.json, avec une seule stratégie, identifiée par sa clé."""
-    from long_short_stoxx600.engine.positions import positions_body
+    # _load() d'abord : sans numpy, l'import du module moteur lèverait ImportError hors de son 503.
     engine = _load()
+    from long_short_stoxx600.engine.positions import positions_body
     body = positions_body(engine, {key: parse(key)}, spread_bps=spread_bps, position_cap=cap_pct / 100)
     s = body["strategies"][key]
     s["index"] = {month: i for i, month in enumerate(s["months"])}
