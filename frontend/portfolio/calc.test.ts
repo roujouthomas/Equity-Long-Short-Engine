@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import type { Holding } from "../types.ts"
-import { attributionOf, compound, expandMonth, relative, shortRisk, trimmedIntraMonth, type CompactPositions } from "./calc.ts"
+import { attributionOf, compound, expandMonth, relative, shortRisk, trimmedIntraMonth, compositionToken, type CompactPositions } from "./calc.ts"
 
 const close = (actual: number, expected: number, tolerance: number) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} ≠ ${expected} ± ${tolerance}`)
@@ -91,4 +91,10 @@ test("sortis nommés et lignes rognées au plafond (Abivax, juillet 2025)", () =
   assert.ok(p.exited.length > 0 && p.exited.every((m) => m.name && m.name !== ""))
   const trimmed = p.holdings.filter((h) => trimmedIntraMonth(h)).map((h) => h.ticker)
   assert.deepEqual(trimmed, ["ABVX.PA"])
+})
+
+test("segment de composition écrit comme {x:g} en Python", () => {
+  assert.equal(compositionToken({ spreadBps: 4, capPct: 10 }), "s4-c10")
+  assert.equal(compositionToken({ spreadBps: 2.5, capPct: 7.5 }), "s2.5-c7.5")
+  assert.equal(compositionToken({ spreadBps: 0.1 + 0.2, capPct: 100 }), "s0.3-c100")
 })

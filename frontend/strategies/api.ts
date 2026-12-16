@@ -1,5 +1,6 @@
 // Accès à l’API du moteur. Si l’API ne répond pas, bascule sur les données de démonstration (./demo).
-import type { CostsResponse, PositionsResponse, SeriesResponse, StrategiesResponse, StrategyId, UniverseResponse } from "../types.ts"
+import { compositionToken } from "../portfolio/calc.ts"
+import type { CompositionResponse, CostsResponse, PositionsResponse, SeriesResponse, StrategiesResponse, StrategyId, UniverseResponse } from "../types.ts"
 import { demoCosts, demoSeries, demoStrategies, demoUniverse } from "./demo/index.ts"
 
 /** live : API locale, recalcul possible ; prerecorded : JSON statiques du build ; demo : rets_v3.csv embarqué. */
@@ -61,14 +62,15 @@ export async function loadPositions(mode: Mode, id: StrategyId, month: string, s
   return getJson<PositionsResponse>(`api/strategies/${id}/positions?month=${encodeURIComponent(month)}`, signal)
 }
 
-/** Candidat de la grille calculé à la demande par le module moteur (backend local seulement). */
+/** Candidat figé dans l’onglet Paramètres : clé de la grille, spread en bps, plafond par titre en %. */
 export type CandidateRef = { key: string; spreadBps: number; capPct: number }
-const candidatePath = (c: CandidateRef, resource: string, extra: Record<string, string> = {}) =>
-  `api/strategies/${encodeURIComponent(c.key)}/${resource}?${new URLSearchParams({ ...extra, spread_bps: String(c.spreadBps), cap_pct: String(c.capPct) })}`
-export const loadCandidateSeries = (c: CandidateRef, signal?: AbortSignal) =>
-  getJson<SeriesResponse>(candidatePath(c, "series"), signal)
-export const loadCandidatePositions = (c: CandidateRef, month: string, signal?: AbortSignal) =>
-  getJson<PositionsResponse>(candidatePath(c, "positions", { month }), signal)
+
+/**
+ * Composition complète (série, attribution, positions des 191 mois) chargée en une fois.
+ * Backend local : fichier figé ou module moteur ; démo publiée : JSON statique, si le candidat a été figé.
+ */
+export const loadComposition = (c: CandidateRef, signal?: AbortSignal) =>
+  getJson<CompositionResponse>(`api/strategies/${encodeURIComponent(c.key)}/composition/${compositionToken(c)}`, signal)
 
 export async function loadCosts(mode: Mode, id: StrategyId, params: CostParams, signal?: AbortSignal): Promise<CostsResponse> {
   if (mode === "demo") return demoCosts(id, params.capitalEur)
