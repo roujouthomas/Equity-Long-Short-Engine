@@ -397,3 +397,6 @@ button.primary { border-color: var(--accent); color: var(--accent); font-weight:
   .holdings-table tbody th { min-width: 120px; }
   .moves-grid { grid-template-columns: minmax(0, 1fr); }
 }
+.trim-mark { color: var(--muted); margin-left: 1px; }
+.trim-note { margin-top: 6px; }
+.choice-link { align-self: center; font-size: 12px; }

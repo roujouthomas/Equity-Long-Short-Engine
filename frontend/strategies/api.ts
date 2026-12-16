@@ -61,6 +61,15 @@ export async function loadPositions(mode: Mode, id: StrategyId, month: string, s
   return getJson<PositionsResponse>(`api/strategies/${id}/positions?month=${encodeURIComponent(month)}`, signal)
 }
 
+/** Candidat de la grille calculé à la demande par le module moteur (backend local seulement). */
+export type CandidateRef = { key: string; spreadBps: number; capPct: number }
+const candidatePath = (c: CandidateRef, resource: string, extra: Record<string, string> = {}) =>
+  `api/strategies/${encodeURIComponent(c.key)}/${resource}?${new URLSearchParams({ ...extra, spread_bps: String(c.spreadBps), cap_pct: String(c.capPct) })}`
+export const loadCandidateSeries = (c: CandidateRef, signal?: AbortSignal) =>
+  getJson<SeriesResponse>(candidatePath(c, "series"), signal)
+export const loadCandidatePositions = (c: CandidateRef, month: string, signal?: AbortSignal) =>
+  getJson<PositionsResponse>(candidatePath(c, "positions", { month }), signal)
+
 export async function loadCosts(mode: Mode, id: StrategyId, params: CostParams, signal?: AbortSignal): Promise<CostsResponse> {
   if (mode === "demo") return demoCosts(id, params.capitalEur)
   const query = new URLSearchParams({

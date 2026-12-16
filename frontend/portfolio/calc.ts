@@ -49,7 +49,7 @@ export function expandMonth(data: CompactPositions, id: StrategyId, month: strin
     returnEur: ret, contribution, monthsHeld: monthsHeld(j),
   }))
   const moves = (a: Map<number, "long" | "short">, b: Map<number, "long" | "short">) =>
-    [...a].filter(([j, side]) => b.get(j) !== side).map(([j, side]) => ({ ticker: st.ticker[j]!, side }))
+    [...a].filter(([j, side]) => b.get(j) !== side).map(([j, side]) => ({ ticker: st.ticker[j]!, name: st.name[j] ?? st.ticker[j]!, side }))
       .sort((x, y) => x.ticker.localeCompare(y.ticker))
   const longPct = holdings.filter((h) => h.side === "long").reduce((a, h) => a + h.weightPct, 0)
   const shortPct = holdings.filter((h) => h.side === "short").reduce((a, h) => a + h.weightPct, 0)
@@ -106,6 +106,18 @@ export function shortRisk(holdings: Holding[], threshold = SHORT_LOSS_ALERT): Sh
     lossIfLargestDoubles: largest ? -largest.weightPct / 100 : 0,
     top5Pct: shorts.slice(0, 5).reduce((a, h) => a + h.weightPct, 0),
   }
+}
+
+// --- Plafond par titre en cours de mois ---
+
+/**
+ * Vrai si la contribution s’écarte de poids × rendement de plus de `tolerance` (décimal du capital).
+ * Le moteur suit les poids jour par jour et rachète (ou vend) dès qu’une ligne dépasse le plafond par titre :
+ * un short qui s’envole est rogné, sa perte n’est plus poids × rendement (Abivax, juillet 2025 : −26,6 points, pas −30,6).
+ */
+export function trimmedIntraMonth(h: Holding, tolerance = 0.002): boolean {
+  const naive = (h.side === "long" ? 1 : -1) * h.weightPct / 100 * h.returnEur
+  return Math.abs(h.contribution - naive) > tolerance
 }
 
 // --- Performance face au STOXX 600 ---

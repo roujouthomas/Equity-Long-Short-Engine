@@ -51,8 +51,8 @@ def load_engine(data_dir=DEFAULT_DATA_DIR, cfg=DEFAULT_CONFIG, market=None, inde
     return Engine(market=market, hedge=prepare_hedge(market, index_div_yield))
 
 
-def run(engine, candidate, *, spread_bps=None, repo_bps=None, repo_add_rf=None, hedge_tc_bps=None):
-    """Moteur quotidien exact pour un candidat (notebook v3, `fin_run`)."""
+def run(engine, candidate, *, spread_bps=None, repo_bps=None, repo_add_rf=None, hedge_tc_bps=None, position_cap=None):
+    """Moteur quotidien exact pour un candidat (notebook v3, `fin_run`). `position_cap` : plafond par titre, fraction du capital."""
     m, h, cfg = engine.market, engine.hedge, engine.cfg
     tc = cfg.spread_bps if spread_bps is None else spread_bps
     rp = cfg.repo_bps if repo_bps is None else repo_bps
@@ -64,7 +64,7 @@ def run(engine, candidate, *, spread_bps=None, repo_bps=None, repo_add_rf=None, 
     hb = np.zeros(m.T); hb[m.rows] = bp
     kappa = np.ones(m.T); kappa[m.rows] = kap
     beta0 = np.zeros(m.T); beta0[m.rows] = bp0
-    sim = fin_engine(m, Wn, hb, h, cap=cfg.position_cap, tc_bps=tc, repo_bps=rp, add_rf=ar, hedge_tc_bps=ht,
+    sim = fin_engine(m, Wn, hb, h, cap=cfg.position_cap if position_cap is None else position_cap, tc_bps=tc, repo_bps=rp, add_rf=ar, hedge_tc_bps=ht,
                      ovl=make_overlay(candidate.risk_rule))
     return RunResult(candidate=candidate, sim=sim, long_w=Wl, short_w=Ws, hedge_beta=hb, kappa=kappa, beta_ex_ante=beta0)
 

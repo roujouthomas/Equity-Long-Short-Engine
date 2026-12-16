@@ -1,12 +1,15 @@
 // Onglet « Portefeuille » (issue #10) : positions de A ou B mois par mois, attribution, alerte sur les shorts,
 // perf cumulée et relative face au STOXX 600. Adresse : #portefeuille/A/2025-07.
 import { escape } from "../format.ts"
-import type { ApiEnvelope, Attribution, Holding, PositionsResponse, StrategyId } from "../types.ts"
-import { loadPositions, strategiesData, type Loaded } from "../strategies/api.ts"
+import type { ApiEnvelope, Attribution, Holding, PositionsResponse, SeriesResponse, StrategyId } from "../types.ts"
+import { getSelection, type Selection } from "../selection.ts"
+import {
+  loadCandidatePositions, loadCandidateSeries, loadPositions, strategiesData, type CandidateRef, type Loaded,
+} from "../strategies/api.ts"
 import { baseValue, previousMonth } from "../strategies/calc.ts"
 import { attachReadout, lineChart, monthName, type LineSeries } from "../strategies/charts.ts"
 import { pct } from "../strategies/view.ts"
-import { attributionOf, compound, relative, SHORT_LOSS_ALERT, shortRisk } from "./calc.ts"
+import { attributionOf, compound, relative, SHORT_LOSS_ALERT, shortRisk, trimmedIntraMonth } from "./calc.ts"
 
 export const ROUTE = "portefeuille"
 export const isPortfolioRoute = (hash: string) => hash === ROUTE || hash.startsWith(`${ROUTE}/`)
@@ -24,18 +27,25 @@ const day = (iso: string) => Number.isFinite(Date.parse(iso)) ? dayFormat.format
 const TR_LABEL = "STOXX 600 dividendes réinvestis (ETF)"
 const PRICE_LABEL = "STOXX 600 indice de prix"
 
-function parseRoute(hash: string): { id?: StrategyId; month?: string } {
+/** A, B (pré-calculées) ou le candidat choisi dans l’onglet Paramètres (calculé à la demande). */
+type Ref = StrategyId | "choisi"
+const CHOSEN = "choisi" as const
+
+function parseRoute(hash: string): { id?: Ref; month?: string } {
   const [, id, month] = hash.split("/")
-  return { id: id === "A" || id === "B" ? id : undefined, month: month && /^\d{4}-\d{2}$/.test(month) ? month : undefined }
+  return { id: id === "A" || id === "B" || id === CHOSEN ? id : undefined, month: month && /^\d{4}-\d{2}$/.test(month) ? month : undefined }
 }
 
-let current: { go: (id?: StrategyId, month?: string) => void; root: HTMLElement } | undefined
+const choiceStamp = (c: Selection | null) => c ? `${c.key}|${c.spreadBps}|${c.capPct}|${c.chosenAt}` : ""
+
+let current: { go: (id?: Ref, month?: string) => void; root: HTMLElement; stamp: string } | undefined
 let teardown: (() => void) | undefined
 
 export function renderPortfolio(content: HTMLElement) {
   const route = parseRoute(location.hash.slice(1))
   // Déjà affiché : on change seulement de stratégie ou de mois (pas de rechargement de la page).
-  if (current && current.root.isConnected && content.contains(current.root)) {
+  const chosen = getSelection()
+  if (current && current.root.isConnected && content.contains(current.root) && current.stamp === choiceStamp(chosen)) {
     current.go(route.id, route.month)
     return
   }
@@ -44,7 +54,8 @@ export function renderPortfolio(content: HTMLElement) {
   content.innerHTML = '<p role="status">Chargement du portefeuille…</p>'
   void strategiesData().then((loaded) => {
     if (!content.isConnected || !isPortfolioRoute(location.hash.slice(1))) return
-    mount(content, loaded, route.id ?? "A", route.month)
+    const id = route.id === CHOSEN && !chosen ? "A" : route.id ?? (chosen ? CHOSEN : "A")
+    mount(content, loaded, chosen, id, route.month)
   }).finally(() => content.setAttribute("aria-busy", "false"))
 }
 
@@ -60,19 +71,34 @@ function provenance(source: ApiEnvelope["source"], units: string, demo: boolean)
 const legend = (items: { label: string; tone: string; dashed?: boolean }[]) =>
   `<ul class="legend">${items.map((s) => `<li><i class="key ${s.tone}${s.dashed ? " dashed" : ""}" aria-hidden="true"></i>${escape(s.label)}</li>`).join("")}</ul>`
 
-function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, initialMonth?: string) {
+function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, initialId: Ref, initialMonth?: string) {
   const { mode, strategies, series } = loaded
+  const live = mode === "live"
+  const candidate: CandidateRef | null = chosen ? { key: chosen.key, spreadBps: chosen.spreadBps, capPct: chosen.capPct } : null
+  const seriesOf: Partial<Record<Ref, SeriesResponse>> = { A: series.A, B: series.B }
+  let chosenError: string | undefined
   const demo = mode === "demo"
   const months = series.A.months
   const state = {
-    id: initialId,
     k: Math.max(0, initialMonth ? months.indexOf(initialMonth) : months.length - 1),
+    id: initialId as Ref,
     positions: undefined as PositionsResponse | undefined,
     error: undefined as string | undefined,
   }
   if (initialMonth && !months.includes(initialMonth)) state.k = months.length - 1
-  const attributions: Partial<Record<StrategyId, Attribution>> = {}
-  const name = (id: StrategyId) => strategies.strategies.find((s) => s.id === id)?.name ?? `Stratégie ${id}`
+  // Hors backend local, le candidat choisi ne peut pas être calculé : on montre A.
+  if (state.id === CHOSEN && (!live || !chosen)) state.id = "A"
+  const attributions: Partial<Record<Ref, Attribution>> = {}
+  const name = (id: Ref) => id === CHOSEN ? "Candidat choisi" : strategies.strategies.find((s) => s.id === id)?.name ?? `Stratégie ${id}`
+  const capPct = () => state.id === CHOSEN && chosen ? chosen.capPct : 10
+  const chosenButton = chosen
+    ? `<button type="button" data-strategy="${CHOSEN}" aria-pressed="${state.id === CHOSEN}" ${live ? "" : "disabled"} title="${escape(chosen.key)}">Candidat choisi${chosen.strategy ? ` (= ${chosen.strategy})` : ""}</button>`
+    : `<a class="choice-link" href="#parametres">Choisir un autre candidat dans Paramètres</a>`
+  const chosenNote = chosen ? `<p class="notice compact" id="pf-chosen" role="note" ${state.id === CHOSEN ? "" : "hidden"}><strong>Candidat choisi dans <a href="#parametres">Paramètres</a></strong> :
+      poids ${chosen.weights.lowRisk} / ${chosen.weights.dividendYield} / ${chosen.weights.momentum} %, ${escape(chosen.structure.volDefinition)}, ${escape(chosen.structure.momentumDefinition)},
+      réduction du risque ${escape(chosen.riskReduction)}, spread ${num(chosen.spreadBps, 1)} bps, plafond ${num(chosen.capPct, 0)} % par titre.
+      Clé <code>${escape(chosen.key)}</code>. Calculé ici avec le moteur quotidien exact : les chiffres peuvent différer un peu de la grille, faite en approximation mensuelle.
+      ${live ? "" : "<br><strong>Indisponible ici</strong> : le calcul d’un candidat demande le backend local (<code>npm run dev</code>)."}</p>` : ""
   const yearsOf = [...new Set(months.map((m) => m.slice(0, 4)))]
 
   const banner = demo
@@ -86,6 +112,7 @@ function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, init
       <div class="portfolio-bar">
         <div class="segments strategy-choice" role="group" aria-label="Stratégie">
           ${strategies.strategies.map((s) => `<button type="button" data-strategy="${s.id}" aria-pressed="${s.id === state.id}">${escape(s.name)}</button>`).join("")}
+          ${chosenButton}
         </div>
         <div class="month-nav" role="group" aria-label="Mois de détention">
           <button type="button" data-step="-1" aria-label="Mois précédent">←</button>
@@ -96,6 +123,7 @@ function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, init
           <button type="button" id="pf-last">Dernier mois</button>
         </div>
       </div>
+      ${chosenNote}
       <dl class="metrics" id="pf-metrics"></dl>
       <div id="pf-alert" aria-live="polite"></div>
       <div class="portfolio-grid">
@@ -112,8 +140,8 @@ function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, init
   const root = content.querySelector<HTMLElement>(".portfolio")!
   const select = root.querySelector<HTMLSelectElement>("#pf-month")!
   const month = () => months[state.k]!
-  const returns = () => series[state.id].returns
-  const s = () => series[state.id]
+  const s = () => seriesOf[state.id]!
+  const returns = () => s().returns
   const market = () => s().stoxx600Tr ?? s().stoxx600
 
   function syncHash() {
@@ -122,9 +150,9 @@ function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, init
     document.title = `Workshop · Portefeuille ${state.id} · ${monthName(month())}`
   }
 
-  async function attribution(id: StrategyId): Promise<Attribution | undefined> {
+  async function attribution(id: Ref): Promise<Attribution | undefined> {
     if (attributions[id]) return attributions[id]
-    const a = series[id].attribution ?? (demo ? (await import("../strategies/demo/positions.ts")).demoAttribution(id) : undefined)
+    const a = seriesOf[id]?.attribution ?? (demo && id !== CHOSEN ? (await import("../strategies/demo/positions.ts")).demoAttribution(id) : undefined)
     if (a) attributions[id] = a
     return a
   }
@@ -166,6 +194,7 @@ function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, init
   async function drawAttribution() {
     const panel = root.querySelector<HTMLElement>("#pf-attribution")!
     const id = state.id, k = state.k
+    if (!seriesOf[id]) return
     const a = await attribution(id)
     if (id !== state.id || k !== state.k) return
     const header = `<header class="panel-header panel-heading"><h2 id="pf-attribution-title">D’où vient le rendement de ${escape(monthName(month()))}</h2><span class="unit">points de % du capital</span></header>`
@@ -186,12 +215,13 @@ function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, init
   }
 
   function drawCharts() {
+    if (!seriesOf[state.id]) return
     const panels = root.querySelectorAll<HTMLElement>(".portfolio-grid .chart-panel")
     const width = Math.floor(panels[0]!.clientWidth)
     if (width <= 0) return
     const narrow = width < 520
     const axis = [previousMonth(months[0]!), ...months]
-    const id = state.id, toneId = id === "A" ? "s-a" : "s-b"
+    const id = state.id, toneId = id === "B" ? "s-b" : "s-a"
     const value = baseValue(returns()), tr = baseValue(market()), price = baseValue(s().stoxx600)
     const mark = state.k + 1
     const vf = (v: number) => num(v, 0)
@@ -237,8 +267,9 @@ function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, init
       <td class="classification">${escape(h.sector)}</td><td class="classification">${escape(h.country)}</td>
       <td class="number">${num(h.weightPct, 2)} %</td>
       <td class="number ${tone(h.returnEur)}">${pct(h.returnEur, 1, true)}</td>
-      <td class="number ${tone(h.contribution)}">${pts(h.contribution)}</td>
+      <td class="number ${tone(h.contribution)}">${pts(h.contribution)}${trimmedIntraMonth(h) ? '<sup class="trim-mark" title="Ligne rognée au plafond en cours de mois">*</sup>' : ""}</td>
       <td class="number">${h.monthsHeld}</td></tr>`
+    const trimmed = rows.filter((h) => trimmedIntraMonth(h))
     return `<section class="panel" aria-labelledby="pf-${side}-title">
       <header class="panel-header panel-heading"><h2 id="pf-${side}-title">${title}</h2><span class="unit">poids au rebalancement du ${escape(day(p.rebalanceDate))}</span></header>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Jambe ${side === "long" ? "longue" : "short"}">
@@ -248,6 +279,7 @@ function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, init
         <tfoot><tr><th scope="row">Total de la jambe</th><td class="classification"></td><td class="classification"></td><td class="number">${num(weight, 1)} %</td><td></td>
           <td class="number ${tone(contribution)}">${pts(contribution)}</td><td></td></tr></tfoot></table>
       </div>
+      ${trimmed.length ? `<p class="muted small trim-note">* Ligne rognée au plafond de ${num(capPct(), 0)} % du capital en cours de mois : le moteur suit les poids jour par jour et réduit la ligne dès qu’elle dépasse le plafond. Sa contribution n’est donc plus poids × rendement (${trimmed.map((h) => `${escape(h.name)} : ${pts(h.contribution, 1)} au lieu de ${pts((h.side === "long" ? 1 : -1) * h.weightPct / 100 * h.returnEur, 1)}`).join(" ; ")}).</p>` : ""}
     </section>`
   }
 
@@ -264,8 +296,8 @@ function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, init
     box.innerHTML = `${holdingsTable("long", p, losers)}${holdingsTable("short", p, losers)}
       <div class="holdings-note">${provenance(p.source, "poids en % du capital ; rendement du titre sur le mois en devise locale (issue #17), dividende compris ; contribution en points de % du capital, poids suivis jour par jour", demo)}</div>`
     const names = new Map(p.holdings.map((h) => [h.ticker, h.name]))
-    const list = (items: { ticker: string; side: string }[], label: string) => items.length
-      ? `<ul class="move-list">${items.map((m) => `<li><span class="side ${m.side}">${m.side === "long" ? "long" : "short"}</span> ${escape(names.get(m.ticker) ?? m.ticker)} <small class="ticker inline">${escape(m.ticker)}</small></li>`).join("")}</ul>`
+    const list = (items: { ticker: string; name?: string; side: string }[], label: string) => items.length
+      ? `<ul class="move-list">${items.map((m) => `<li><span class="side ${m.side}">${m.side === "long" ? "long" : "short"}</span> ${escape(m.name ?? names.get(m.ticker) ?? m.ticker)} <small class="ticker inline">${escape(m.ticker)}</small></li>`).join("")}</ul>`
       : `<p class="muted">${label}</p>`
     moves.innerHTML = `
       <header class="panel-header panel-heading"><h2 id="pf-moves-title">Mouvements au rebalancement du ${escape(day(p.rebalanceDate))}</h2><span class="unit">par rapport à ${escape(state.k > 0 ? monthName(months[state.k - 1]!) : "rien : premier mois")}</span></header>
@@ -276,6 +308,12 @@ function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, init
   }
 
   let controller: AbortController | undefined
+  /** Rien à afficher tant que la série du candidat choisi n’est pas calculée : un seul message, le reste vidé. */
+  function pending(message: string) {
+    root.querySelector("#pf-metrics")!.innerHTML = `<p class="muted" role="status">${escape(message)}</p>`
+    for (const id of ["#pf-alert", "#pf-attribution", "#pf-value", "#pf-relative", "#pf-holdings", "#pf-moves"]) root.querySelector(id)!.innerHTML = ""
+  }
+
   async function refresh() {
     controller?.abort()
     const ctl = controller = new AbortController()
@@ -286,9 +324,26 @@ function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, init
     root.querySelector<HTMLButtonElement>('[data-step="-1"]')!.disabled = state.k === 0
     root.querySelector<HTMLButtonElement>('[data-step="1"]')!.disabled = state.k === months.length - 1
     root.querySelectorAll<HTMLButtonElement>("[data-strategy]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.strategy === state.id)))
+    root.querySelector("#pf-chosen")?.toggleAttribute("hidden", state.id !== CHOSEN)
+    if (!seriesOf[state.id]) {
+      pending("Calcul du candidat choisi par le moteur… (quelques secondes la première fois)")
+      try {
+        const loadedSeries = await loadCandidateSeries(candidate!, ctl.signal)
+        if (loadedSeries.months.join() !== months.join()) throw new Error("ses mois ne sont pas ceux de A et B")
+        seriesOf[CHOSEN] = loadedSeries
+      } catch (error) {
+        if (ctl.signal.aborted) return
+        chosenError = error instanceof Error ? error.message : String(error)
+        pending(`Candidat choisi indisponible : ${chosenError}`)
+        return
+      }
+      if (ctl.signal.aborted || !root.isConnected) return
+    }
     drawMetrics(); drawAlert(); drawCharts(); drawHoldings(); void drawAttribution()
     try {
-      const p = await loadPositions(mode, state.id, month(), ctl.signal)
+      const p = state.id === CHOSEN
+        ? await loadCandidatePositions(candidate!, month(), ctl.signal)
+        : await loadPositions(mode, state.id as StrategyId, month(), ctl.signal)
       if (ctl.signal.aborted) return
       state.positions = p
     } catch (error) {
@@ -299,7 +354,7 @@ function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, init
     drawMetrics(); drawAlert(); drawHoldings()
   }
 
-  function go(id?: StrategyId, monthValue?: string) {
+  function go(id?: Ref, monthValue?: string) {
     const k = monthValue ? months.indexOf(monthValue) : -1
     const nextId = id ?? state.id, nextK = k >= 0 ? k : state.k
     if (nextId === state.id && nextK === state.k && (state.positions || !state.error)) return
@@ -308,7 +363,7 @@ function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, init
   }
 
   root.querySelectorAll<HTMLButtonElement>("[data-strategy]").forEach((b) =>
-    b.addEventListener("click", () => { state.id = b.dataset.strategy as StrategyId; void refresh() }))
+    b.addEventListener("click", () => { state.id = b.dataset.strategy as Ref; void refresh() }))
   root.querySelectorAll<HTMLButtonElement>("[data-step]").forEach((b) =>
     b.addEventListener("click", () => {
       state.k = Math.min(months.length - 1, Math.max(0, state.k + Number(b.dataset.step)))
@@ -316,6 +371,7 @@ function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, init
     }))
   select.addEventListener("change", () => { state.k = Number(select.value); void refresh() })
   root.querySelector("#pf-worst")!.addEventListener("click", () => {
+    if (!seriesOf[state.id]) return
     const r = returns()
     state.k = r.indexOf(Math.min(...r))
     void refresh()
@@ -328,7 +384,7 @@ function mount(content: HTMLElement, loaded: Loaded, initialId: StrategyId, init
     if (w !== lastWidth) { lastWidth = w; drawCharts() }
   })
   observer.observe(root)
-  current = { go, root }
+  current = { go, root, stamp: choiceStamp(chosen) }
   teardown = () => { observer.disconnect(); controller?.abort(); current = undefined }
   void refresh()
 }

@@ -87,7 +87,8 @@ En attendant, [`strategies.py`](strategies.py) sert A et B à partir de `long_sh
 | `/api/strategies/{A,B}/costs` | servie. Spread = turnover × spread, réparti au prorata de l'exposition mensuelle (`B_f`) ; repo × exposition du mois. Retrouve les sensibilités de la fiche (p. 6). `index_div_pct` ≠ 0 renvoie `400` : il faut le notionnel de couverture du moteur. |
 | `/api/strategies/{A,B}/positions[?month=]` | servies (`positions_v3.json`). Mois inconnu : `404` ; mois mal formé : `400`. `returnEur` est en devise locale tant que le moteur l'est (issue #17). `hedge.beta` est le bêta ex ante avant κ ; `hedge.notionalPct` est signé (positif = indice acheté) ; `exposure` = facteur de B. |
 | `attribution` dans `series` de A et B | servie (`positions_v3.json`), à 1e-5 près de `returns` (arrondi à 6 décimales) |
-| `/api/grid`, clé de candidat | `404` : `/api/grid` attend la décision sur le format (issue #16). |
+| `/api/grid` | servie : `long_short_stoxx600/resultats/grille_v3.json` (format de l'issue #16). |
+| `/api/strategies/{clé}/series`, `/api/strategies/{clé}/positions[?month=]` | calculées à la demande par le module moteur pour toute clé de la grille (`backend/live_engine.py`, numpy et pandas requis, sinon `503`). Paramètres `spread_bps` (0 à 10, défaut 4) et `cap_pct` (plafond par titre en %, 1 à 100, défaut 10), ceux choisis dans l'onglet Paramètres. Premier appel ≈ 3 s (chargement du moteur), puis ≈ 0,1 s par candidat. Clé invalide : `400`. `costs` n'existe que pour A et B. Moteur quotidien exact : les chiffres diffèrent un peu de la grille (approximation mensuelle). |
 
 ## Hypothèses du moteur
 
@@ -130,8 +131,8 @@ Notebook v3, §1 et §21 ; module `long_short_stoxx600/engine/config.py`.
       "returnEur": 8.64, "contribution": -0.306, "monthsHeld": 2
     }
   ],
-  "entered": [{ "ticker": "SAP.DE", "side": "long" }],
-  "exited": [{ "ticker": "NOVO-B.CO", "side": "short" }],
+  "entered": [{ "ticker": "SAP.DE", "name": "SAP SE", "side": "long" }],
+  "exited": [{ "ticker": "NOVO-B.CO", "name": "Novo Nordisk A/S", "side": "short" }],
   "hedge": { "beta": 0.12, "kappa": 1.1, "notionalPct": 13.2 },
   "summary": { "longPct": 100, "shortPct": 100, "grossPct": 200, "netPct": 0, "count": 40 }
 }

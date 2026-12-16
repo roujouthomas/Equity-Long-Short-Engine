@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import type { Holding } from "../types.ts"
-import { attributionOf, compound, expandMonth, relative, shortRisk, type CompactPositions } from "./calc.ts"
+import { attributionOf, compound, expandMonth, relative, shortRisk, trimmedIntraMonth, type CompactPositions } from "./calc.ts"
 
 const close = (actual: number, expected: number, tolerance: number) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} ≠ ${expected} ± ${tolerance}`)
@@ -84,4 +84,11 @@ test("performance relative et rendement composé", () => {
   close(rel[2]!, -0.1, 1e-12)
   close(compound([0.1, 0.1, -0.5], 0, 1), 0.21, 1e-12)
   close(compound([0.1, 0.1, -0.5], 1, 2), -0.45, 1e-12)
+})
+
+test("sortis nommés et lignes rognées au plafond (Abivax, juillet 2025)", () => {
+  const p = expandMonth(data, "A", "2025-07")
+  assert.ok(p.exited.length > 0 && p.exited.every((m) => m.name && m.name !== ""))
+  const trimmed = p.holdings.filter((h) => trimmedIntraMonth(h)).map((h) => h.ticker)
+  assert.deepEqual(trimmed, ["ABVX.PA"])
 })
