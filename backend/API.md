@@ -60,6 +60,8 @@ Le formulaire du PM ne propose que des valeurs de la grille : poids de 10 % à 5
 | `/api/strategies/{ref}/positions?month=AAAA-MM` | `PositionsResponse` : lignes, entrées et sorties, couverture | portefeuille |
 | `/api/grid` | `GridResponse` : tous les candidats en colonnes, A et B, Sharpe en validation glissante (voir ci-dessous) | grille |
 | `/api/universe` | `UniverseResponse` : univers actuel équipondéré | comparaison |
+| `/api/strategies/{ref}/composition/s{spread}-c{plafond}` | `CompositionResponse` : série, attribution et positions de **tous** les mois, statistiques | portefeuille, rapport (candidat figé) |
+| `/api/compositions` | `CompositionIndexResponse` : compositions servies sans le moteur (A, B, candidats figés) | savoir si un candidat est disponible sur la démo publiée |
 
 Bornes des frais : `spread_bps` de 0 à 10, `repo_bps` de 30 à 100, `index_div_pct` de 0 à 6, `capital_eur` > 0. Hors bornes : `400`.
 
@@ -89,6 +91,24 @@ En attendant, [`strategies.py`](strategies.py) sert A et B à partir de `long_sh
 | `attribution` dans `series` de A et B | servie (`positions_v3.json`), à 1e-5 près de `returns` (arrondi à 6 décimales) |
 | `/api/grid` | servie : `long_short_stoxx600/resultats/grille_v3.json` (format de l'issue #16). |
 | `/api/strategies/{clé}/series`, `/api/strategies/{clé}/positions[?month=]` | calculées à la demande par le module moteur pour toute clé de la grille (`backend/live_engine.py`, numpy et pandas requis, sinon `503`). Paramètres `spread_bps` (0 à 10, défaut 4) et `cap_pct` (plafond par titre en %, 1 à 100, défaut 10), ceux choisis dans l'onglet Paramètres. Premier appel ≈ 3 s (chargement du moteur), puis ≈ 0,1 s par candidat. Clé invalide : `400`. `costs` n'existe que pour A et B. Moteur quotidien exact : les chiffres diffèrent un peu de la grille (approximation mensuelle). |
+| `/api/strategies/{ref}/composition[/s{spread}-c{plafond}]`, `/api/compositions` | servies (`backend/compositions.py`). Voir « Composition figée » ci-dessous. |
+
+## Composition figée : `GET /api/strategies/{ref}/composition/s{spread}-c{plafond}`
+
+Une fois les paramètres figés dans l'onglet Paramètres (clé du candidat, spread, plafond par titre), le front charge **une seule fois** la composition complète, puis change de mois sans autre appel. Exemple : `api/strategies/vol1y.mom6m.eq.h3.w30-30-40.vt8/composition/s2.5-c10`. Sans le dernier segment : `s4-c10`. Le dernier segment s'écrit comme `{x:g}` en Python : `s4-c10`, `s4.5-c7.5`, et non `s4.0-c10.0` (c'est le nom du fichier statique sur la démo publiée).
+
+- **Contenu** (`CompositionResponse`, `frontend/types.ts`) : `series` (comme `SeriesResponse`, attribution comprise), `positions` (un élément par mois de `series.months`, comme `PositionsResponse` sans l'enveloppe), `stats`, `params`, `key`, `frozen`, `frozenOn`. Environ 2,8 Mo de JSON (≈ 400 Ko compressé) pour 191 mois.
+- **Sources, dans l'ordre** :
+  1. A et B à `s4-c10` : `positions_v3.json` et `rets_v3.csv`. Les rendements sont exactement ceux de `/series`.
+  2. Un fichier figé de `long_short_stoxx600/resultats/compositions/` : servi **sans numpy** et publié avec la démo GitHub Pages.
+  3. Sinon, le module moteur à la demande (backend local, numpy et pandas, sinon `503`) : environ 1 s au premier appel.
+- **Figer un candidat** (numpy et pandas requis), puis versionner le fichier écrit pour qu'il soit publié :
+  ```sh
+  python3 -m backend --freeze vol1y.mom6m.eq.h3.w30-30-40.vt8 --spread-bps 2.5 --cap-pct 10
+  ```
+  Environ 180 Ko par candidat (gzip). On ne fige que les candidats retenus : figer toute la grille (38 304 candidats) ferait environ 7 Go.
+- **Démo publiée** : le build écrit `compositions.json` et, pour chaque entrée de l'index, `strategies/{ref}/composition/s{spread}-c{plafond}.json`. Un candidat absent de l'index n'est pas disponible sur la démo : le front le dit et renvoie vers le backend local.
+- **Erreurs** : segment mal formé ou hors bornes (spread de 0 à 10 bps, plafond de 1 à 100 %) : `400`. Clé hors grille : `400`. Moteur indisponible : `503`.
 
 ## Hypothèses du moteur
 
