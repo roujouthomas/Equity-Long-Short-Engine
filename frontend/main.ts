@@ -1,4 +1,5 @@
 import type { Issuer, WorkshopSnapshot } from "./types.ts"
+import { CLIENT_ROUTE, renderClient } from "./client/view.ts"
 import { change, countryName, date, escape, label, quantity, webUrl } from "./format.ts"
 import { renderInvestment } from "./investment.ts"
 import { renderParametres } from "./parametres/view.ts"
@@ -95,7 +96,7 @@ function setCurrent(view: string) {
 
 function renderRoute() {
   const route = location.hash.slice(1)
-  // Les onglets Stratégies, Paramètres et Portefeuille ont leur propre API : ils ne dépendent pas de workshop.json.
+  // Les onglets Stratégies, Paramètres, Portefeuille et Client ont leur propre API : ils ne dépendent pas de workshop.json.
   if (route === "parametres") {
     document.title = "Workshop · Paramètres"
     setCurrent("parametres")
@@ -109,6 +110,12 @@ function renderRoute() {
     return
   }
   stopPortfolio()
+  if (route === CLIENT_ROUTE) {
+    document.title = "Workshop · Client"
+    setCurrent("client")
+    renderClient(content)
+    return
+  }
   if (route === "strategies") {
     document.title = "Workshop · Stratégies"
     setCurrent("strategies")
@@ -135,7 +142,7 @@ function renderRoute() {
   else renderInvestment(content, snapshot)
 }
 
-const onStrategies = () => ["strategies", "parametres"].includes(location.hash.slice(1)) || isPortfolioRoute(location.hash.slice(1))
+const onStrategies = () => ["strategies", "parametres", CLIENT_ROUTE].includes(location.hash.slice(1)) || isPortfolioRoute(location.hash.slice(1))
 let loadFailed = false
 
 function showUnavailable() {
