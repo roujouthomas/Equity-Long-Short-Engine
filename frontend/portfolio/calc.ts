@@ -129,3 +129,10 @@ export const relative = (strategy: readonly number[], index: readonly number[]) 
 /** Rendement composé des mois [from, to] inclus, en décimal. */
 export const compound = (returns: readonly number[], from: number, to: number) =>
   returns.slice(from, to + 1).reduce((acc, r) => acc * (1 + r), 1) - 1
+
+/**
+ * Segment `s{spread}-c{plafond}` de la route de composition figée, écrit comme `{x:g}` en Python
+ * (backend/compositions.py, `token`) : `s4-c10`, `s2.5-c7.5`. C’est aussi le nom du fichier statique de la démo.
+ */
+export const compositionToken = (c: { spreadBps: number; capPct: number }) =>
+  `s${Number(c.spreadBps.toPrecision(6))}-c${Number(c.capPct.toPrecision(6))}`

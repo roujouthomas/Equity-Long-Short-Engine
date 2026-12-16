@@ -1,10 +1,10 @@
 // Onglet « Portefeuille » (issue #10) : positions de A ou B mois par mois, attribution, alerte sur les shorts,
 // perf cumulée et relative face au STOXX 600. Adresse : #portefeuille/A/2025-07.
 import { escape } from "../format.ts"
-import type { ApiEnvelope, Attribution, Holding, PositionsResponse, SeriesResponse, StrategyId } from "../types.ts"
+import type { ApiEnvelope, Attribution, CompositionResponse, Holding, PositionsResponse, SeriesResponse, StrategyId } from "../types.ts"
 import { getSelection, type Selection } from "../selection.ts"
 import {
-  loadCandidatePositions, loadCandidateSeries, loadPositions, strategiesData, type CandidateRef, type Loaded,
+  loadComposition, loadPositions, strategiesData, type CandidateRef, type Loaded,
 } from "../strategies/api.ts"
 import { baseValue, previousMonth } from "../strategies/calc.ts"
 import { attachReadout, lineChart, monthName, type LineSeries } from "../strategies/charts.ts"
@@ -73,10 +73,11 @@ const legend = (items: { label: string; tone: string; dashed?: boolean }[]) =>
 
 function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, initialId: Ref, initialMonth?: string) {
   const { mode, strategies, series } = loaded
-  const live = mode === "live"
+  // Le candidat choisi vient d’une composition figée : backend local, ou démo publiée si le candidat a été figé.
+  const reachable = mode !== "demo"
   const candidate: CandidateRef | null = chosen ? { key: chosen.key, spreadBps: chosen.spreadBps, capPct: chosen.capPct } : null
   const seriesOf: Partial<Record<Ref, SeriesResponse>> = { A: series.A, B: series.B }
-  let chosenError: string | undefined
+  let composition: CompositionResponse | undefined
   const demo = mode === "demo"
   const months = series.A.months
   const state = {
@@ -87,18 +88,18 @@ function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, i
   }
   if (initialMonth && !months.includes(initialMonth)) state.k = months.length - 1
   // Hors backend local, le candidat choisi ne peut pas être calculé : on montre A.
-  if (state.id === CHOSEN && (!live || !chosen)) state.id = "A"
+  if (state.id === CHOSEN && (!reachable || !chosen)) state.id = "A"
   const attributions: Partial<Record<Ref, Attribution>> = {}
   const name = (id: Ref) => id === CHOSEN ? "Candidat choisi" : strategies.strategies.find((s) => s.id === id)?.name ?? `Stratégie ${id}`
   const capPct = () => state.id === CHOSEN && chosen ? chosen.capPct : 10
   const chosenButton = chosen
-    ? `<button type="button" data-strategy="${CHOSEN}" aria-pressed="${state.id === CHOSEN}" ${live ? "" : "disabled"} title="${escape(chosen.key)}">Candidat choisi${chosen.strategy ? ` (= ${chosen.strategy})` : ""}</button>`
+    ? `<button type="button" data-strategy="${CHOSEN}" aria-pressed="${state.id === CHOSEN}" ${reachable ? "" : "disabled"} title="${escape(chosen.key)}">Candidat choisi${chosen.strategy ? ` (= ${chosen.strategy})` : ""}</button>`
     : `<a class="choice-link" href="#parametres">Choisir un autre candidat dans Paramètres</a>`
   const chosenNote = chosen ? `<p class="notice compact" id="pf-chosen" role="note" ${state.id === CHOSEN ? "" : "hidden"}><strong>Candidat choisi dans <a href="#parametres">Paramètres</a></strong> :
       poids ${chosen.weights.lowRisk} / ${chosen.weights.dividendYield} / ${chosen.weights.momentum} %, ${escape(chosen.structure.volDefinition)}, ${escape(chosen.structure.momentumDefinition)},
       réduction du risque ${escape(chosen.riskReduction)}, spread ${num(chosen.spreadBps, 1)} bps, plafond ${num(chosen.capPct, 0)} % par titre.
       Clé <code>${escape(chosen.key)}</code>. Calculé ici avec le moteur quotidien exact : les chiffres peuvent différer un peu de la grille, faite en approximation mensuelle.
-      ${live ? "" : "<br><strong>Indisponible ici</strong> : le calcul d’un candidat demande le backend local (<code>npm run dev</code>)."}</p>` : ""
+      ${reachable ? "" : "<br><strong>Indisponible ici</strong> : l’API ne répond pas. Lancer le backend local (<code>npm run dev</code>)."}</p>` : ""
   const yearsOf = [...new Set(months.map((m) => m.slice(0, 4)))]
 
   const banner = demo
@@ -326,15 +327,19 @@ function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, i
     root.querySelectorAll<HTMLButtonElement>("[data-strategy]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.strategy === state.id)))
     root.querySelector("#pf-chosen")?.toggleAttribute("hidden", state.id !== CHOSEN)
     if (!seriesOf[state.id]) {
-      pending("Calcul du candidat choisi par le moteur… (quelques secondes la première fois)")
+      pending("Chargement de la composition du candidat choisi… (quelques secondes si le moteur la calcule)")
       try {
-        const loadedSeries = await loadCandidateSeries(candidate!, ctl.signal)
-        if (loadedSeries.months.join() !== months.join()) throw new Error("ses mois ne sont pas ceux de A et B")
-        seriesOf[CHOSEN] = loadedSeries
+        const c = await loadComposition(candidate!, ctl.signal)
+        if (c.series.months.join() !== months.join()) throw new Error("ses mois ne sont pas ceux de A et B")
+        if (c.positions.length !== months.length) throw new Error("positions incomplètes")
+        composition = c
+        seriesOf[CHOSEN] = { source: c.source, units: c.units, limits: c.limits, strategy: c.key, engine: c.engine, ...c.series } as SeriesResponse
       } catch (error) {
         if (ctl.signal.aborted) return
-        chosenError = error instanceof Error ? error.message : String(error)
-        pending(`Candidat choisi indisponible : ${chosenError}`)
+        const message = error instanceof Error ? error.message : String(error)
+        pending(mode === "prerecorded"
+          ? `Candidat choisi absent de la démo publiée : seuls A, B et les candidats figés (python3 -m backend --freeze) y sont servis. Lancer le backend local (npm run dev) pour les autres. Détail : ${message}`
+          : `Candidat choisi indisponible : ${message}`)
         return
       }
       if (ctl.signal.aborted || !root.isConnected) return
@@ -342,7 +347,7 @@ function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, i
     drawMetrics(); drawAlert(); drawCharts(); drawHoldings(); void drawAttribution()
     try {
       const p = state.id === CHOSEN
-        ? await loadCandidatePositions(candidate!, month(), ctl.signal)
+        ? { source: composition!.source, units: composition!.units, limits: composition!.limits, strategy: composition!.key, ...composition!.positions[state.k]! } as PositionsResponse
         : await loadPositions(mode, state.id as StrategyId, month(), ctl.signal)
       if (ctl.signal.aborted) return
       state.positions = p
