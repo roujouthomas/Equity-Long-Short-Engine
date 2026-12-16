@@ -347,8 +347,9 @@ export type PositionsResponse = ApiEnvelope & {
   rebalanceDate: string
   holdings: Holding[]
   /** Titres entrés et sortis par rapport au mois précédent. */
-  entered: { ticker: string; side: "long" | "short" }[]
-  exited: { ticker: string; side: "long" | "short" }[]
+  /** Titres entrés ou sortis au rebalancement (`name` : nom de la société, pour les sortis absents de `holdings`). */
+  entered: { ticker: string; name?: string; side: "long" | "short" }[]
+  exited: { ticker: string; name?: string; side: "long" | "short" }[]
   hedge: {
     /** Bêta ex ante du portefeuille avant couverture (avant κ) et coefficient κ appliqué. */
     beta: number

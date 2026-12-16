@@ -138,7 +138,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
         <section class="panel use-panel" aria-labelledby="use-title">
           <header class="panel-header panel-heading"><h2 id="use-title">Utiliser ce candidat</h2></header>
           <p class="small">Clé : <code id="cand-key"></code></p>
-          <p class="muted small">Le candidat choisi est enregistré pour les autres onglets ; l’onglet Stratégies le reprend déjà.</p>
+          <p class="muted small">Le candidat choisi est enregistré pour les autres onglets ; l’onglet Stratégies le rappelle et l’onglet <a href="#portefeuille/choisi">Portefeuille</a> montre ses positions mois par mois.</p>
           <div class="use-row"><button type="button" id="use" class="primary">Choisir ce candidat</button><span id="use-status" role="status"></span></div>
         </section>
       </div>

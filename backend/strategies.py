@@ -9,15 +9,20 @@ Unités : rendements mensuels en décimal ; nom en `Pct` = % ; montants en EUR.
 """
 import csv
 import gzip
+import functools
 import json
 import math
 from pathlib import Path
 from urllib.parse import parse_qs
 
+from . import live_engine
+from .errors import ApiError  # noqa: F401  (réexportée : les tests et server.py l’importent d’ici)
+
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "long_short_stoxx600"
 RETS = PROJECT / "resultats" / "rets_v3.csv"
 POSITIONS = PROJECT / "resultats" / "positions_v3.json"
+GRID = PROJECT / "resultats" / "grille_v3.json"
 BENCHMARK = PROJECT / "data" / "stoxx600_extraction" / "benchmark_monthly.csv.gz"
 OUTPUT = ROOT / "dist" / "api"
 
@@ -82,12 +87,6 @@ LIMITS = [
     "Frais recalculés sans le moteur : spread réparti au prorata de l'exposition mensuelle, "
     "turnover et couverture repris du notebook ; le dividende de l'indice vaut 0 %/an, car la référence contient déjà les dividendes.",
 ]
-
-
-class ApiError(Exception):
-    def __init__(self, status, message):
-        super().__init__(message)
-        self.status = status
 
 
 def _float(value, name):
@@ -320,8 +319,11 @@ POSITION_UNITS = {
 
 
 def _positions_envelope(data):
-    p = data["positions"]
-    return {"source": {**p["source"], "engine": p["source"]["engine"] + " : resultats/positions_v3.json"},
+    return _envelope_of(data["positions"], "resultats/positions_v3.json")
+
+
+def _envelope_of(p, origin):
+    return {"source": {**p["source"], "engine": p["source"]["engine"] + " : " + origin},
             "units": POSITION_UNITS, "limits": LIMITS}
 
 
@@ -336,7 +338,10 @@ def _sides(month_rows):
 
 def positions_month(data, strategy_id, month):
     """Lignes du mois de détention `month`, entrées et sorties, couverture. ApiError 404 si mois inconnu."""
-    p = data["positions"]
+    return _month(data["positions"], strategy_id, month, _positions_envelope(data))
+
+
+def _month(p, strategy_id, month, envelope):
     s = p["strategies"][strategy_id]
     k = s["index"].get(month)
     if k is None:
@@ -360,11 +365,11 @@ def positions_month(data, strategy_id, month):
     } for j, w, ret, contribution, score, lv, dy, mo in rows]
     long_pct = sum(h["weightPct"] for h in holdings if h["side"] == "long")
     short_pct = sum(h["weightPct"] for h in holdings if h["side"] == "short")
-    moves = lambda a, b: [{"ticker": stocks["ticker"][j], "side": a[j]} for j in sorted(a, key=lambda j: stocks["ticker"][j])
-                          if b.get(j) != a[j]]
+    moves = lambda a, b: [{"ticker": stocks["ticker"][j], "name": stocks["name"][j], "side": a[j]}
+                          for j in sorted(a, key=lambda j: stocks["ticker"][j]) if b.get(j) != a[j]]
     h = s["hedge"]
     return {
-        **_positions_envelope(data),
+        **envelope,
         "strategy": strategy_id,
         "month": month,
         "rebalanceDate": s["rebalanceDates"][k],
@@ -375,6 +380,77 @@ def positions_month(data, strategy_id, month):
         "exposure": s["exposure"][k],
         "summary": {"longPct": round(long_pct, 4), "shortPct": round(short_pct, 4), "grossPct": round(long_pct + short_pct, 4),
                     "netPct": round(long_pct - short_pct, 4), "count": len(holdings)},
+    }
+
+
+# --- Grille et candidats hors A et B (module moteur, calcul à la demande) ----------
+
+@functools.lru_cache(maxsize=1)
+def _grid(path=GRID):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def grid_response():
+    """Grille des 9 576 candidats × 4 règles de risque : export du notebook (format fixé, issue #16)."""
+    if not GRID.is_file():
+        raise ApiError(404, "Grille absente : lancer long_short_stoxx600/resultats/export_grille_v3.py.")
+    return _grid()
+
+
+def _month_param(query):
+    month = parse_qs(query).get("month", [None])[-1]
+    if month is not None and (len(month) != 7 or month[4] != "-" or not (month[:4] + month[5:]).isdigit()):
+        raise ApiError(400, f"Mois invalide : {month!r}. Format attendu : AAAA-MM.")
+    return month
+
+
+def candidate_params(query):
+    """spread_bps (défaut 4) et cap_pct (défaut 10), comme les réglages de l'onglet Paramètres."""
+    values = parse_qs(query)
+    out = {}
+    for name, default, (low, high) in (("spread_bps", DEFAULTS["spread_bps"], live_engine.SPREAD_BOUNDS),
+                                       ("cap_pct", 10.0, live_engine.CAP_BOUNDS)):
+        try:
+            value = _float(values.get(name, [default])[-1], name)
+        except ValueError as error:
+            raise ApiError(400, str(error)) from None
+        if not low <= value <= high:
+            raise ApiError(400, f"{name} doit être compris entre {low:g} et {high:g}.")
+        out[name] = value
+    return out
+
+
+def candidate_route(data, key, resource, query):
+    """Série et positions d'un candidat quelconque de la grille, au spread et au plafond choisis."""
+    if resource not in ("series", "positions"):
+        raise ApiError(404, f"Pour un candidat hors A et B, seules series et positions sont calculées (pas {resource}).")
+    params = candidate_params(query)
+    body = live_engine.candidate_positions(key, params["spread_bps"], params["cap_pct"])
+    s = body["strategies"][key]
+    origin = f"calcul à la demande, spread {params['spread_bps']:g} bps, plafond {params['cap_pct']:g} %"
+    if resource == "positions":
+        month = _month_param(query)
+        envelope = _envelope_of(body, origin)
+        if month is None:
+            return {**envelope, "strategy": key, "months": s["months"]}
+        return _month(body, key, month, envelope)
+    by_month = {m: i for i, m in enumerate(data["months"])}
+    missing = [m for m in s["months"] if m not in by_month]
+    if missing:
+        raise ApiError(500, f"Mois du candidat absents de rets_v3.csv : {missing[:3]}.")
+    pick = lambda values: [values[by_month[m]] for m in s["months"]]
+    return {
+        **_envelope(),
+        "source": {**body["source"], "engine": body["source"]["engine"] + " : " + origin},
+        "strategy": key,
+        "engine": "daily-exact",
+        "params": s["params"],
+        "months": s["months"],
+        "returns": s["attribution"]["returns"],
+        "stoxx600": pick(data["stoxx600"]),
+        "stoxx600Tr": pick(data["stoxx600Tr"]),
+        "riskFree": pick(data["riskFree"]),
+        "attribution": s["attribution"],
     }
 
 
@@ -396,12 +472,12 @@ def _route(data, path, query):
     if path == "/api/universe":
         return universe_response()
     if path == "/api/grid":
-        raise ApiError(404, "Grille pas encore disponible : elle arrive avec le module moteur (issue #7).")
+        return grid_response()
     parts = path.split("/")
     if len(parts) == 5 and parts[:3] == ["", "api", "strategies"]:
         ref, resource = parts[3], parts[4]
         if ref not in IDS:
-            raise ApiError(404, f"Stratégie inconnue : {ref}. Seules A et B sont disponibles avant le module moteur (issue #7).")
+            return candidate_route(data, ref, resource, query)
         if resource == "series":
             return series_response(data, ref)
         if resource == "costs":

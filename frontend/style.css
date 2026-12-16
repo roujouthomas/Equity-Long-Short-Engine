@@ -397,6 +397,9 @@ button.primary { border-color: var(--accent); color: var(--accent); font-weight:
   .holdings-table tbody th { min-width: 120px; }
   .moves-grid { grid-template-columns: minmax(0, 1fr); }
 }
+.trim-mark { color: var(--muted); margin-left: 1px; }
+.trim-note { margin-top: 6px; }
+.choice-link { align-self: center; font-size: 12px; }
 
 /* Onglet Client (issue #11) : questionnaire à gauche, rapport A4 à droite, impression en PDF. */
 .client-layout { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 28px; align-items: start; }

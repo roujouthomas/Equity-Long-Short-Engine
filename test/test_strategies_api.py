@@ -140,9 +140,8 @@ class ErreursTests(unittest.TestCase):
 
     def test_ressources_absentes(self):
         for path in (
-            "/api/strategies/C/series",
-            "/api/strategies/beta1y.mom3m.eq.h0.w20-30-50.none/series",
-            "/api/grid",
+            "/api/strategies/C/costs",
+            "/api/strategies/beta1y.mom3m.eq.h0.w20-30-50.none/costs",
             "/api/strategies/A/inconnu",
             "/api/inconnu",
         ):
@@ -185,7 +184,7 @@ class PositionsTests(unittest.TestCase):
         self.assertAlmostEqual(abvx["returnEur"], 8.64, delta=0.005)       # +864 %
         self.assertAlmostEqual(abvx["contribution"], -0.2659, delta=5e-5)  # −26,6 points de capital
         self.assertEqual(min(p["holdings"], key=lambda h: h["contribution"])["ticker"], "ABVX.PA")
-        self.assertIn({"ticker": "ABVX.PA", "side": "short"}, p["entered"])
+        self.assertIn({"ticker": "ABVX.PA", "name": "ABIVAX Société Anonyme", "side": "short"}, p["entered"])
         # Somme des contributions de la jambe short = P&L short de l'attribution.
         _, series = get("/api/strategies/A/series")
         k = series["months"].index("2025-07")
@@ -245,7 +244,7 @@ class HttpEtExportTests(unittest.TestCase):
                     self.assertEqual(live, static, name)
                 for path, method, status in (
                     ("/api/strategies", "POST", 405),
-                    ("/api/grid", "GET", 404),
+                    ("/api/inconnu", "GET", 404),
                     ("/api/strategies/A/costs?spread_bps=50", "GET", 400),
                 ):
                     with self.subTest(path=path, method=method):
@@ -259,3 +258,56 @@ class HttpEtExportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+try:
+    import numpy  # noqa: F401
+    import pandas  # noqa: F401
+    MOTEUR = True
+except ImportError:
+    MOTEUR = False
+
+CLE_A = "beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.none"
+
+
+class GrilleEtCandidatsTests(unittest.TestCase):
+    def test_grille_servie(self):
+        status, body = handle(DATA, "/api/grid")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["count"], len(body["candidates"]["key"]))
+
+    def test_parametres_hors_bornes(self):
+        for query in ("cap_pct=0", "cap_pct=120", "spread_bps=-1", "spread_bps=abc"):
+            status, body = handle(DATA, f"/api/strategies/{CLE_A}/series", query)
+            self.assertEqual(status, 400, query)
+            self.assertIn("error", body)
+
+    def test_ressource_inconnue_pour_un_candidat(self):
+        self.assertEqual(handle(DATA, f"/api/strategies/{CLE_A}/costs")[0], 404)
+
+    @unittest.skipUnless(MOTEUR, "numpy et pandas absents")
+    def test_cle_invalide(self):
+        self.assertEqual(handle(DATA, "/api/strategies/pas.une.cle/series")[0], 400)
+
+    @unittest.skipUnless(MOTEUR, "numpy et pandas absents")
+    def test_la_cle_de_A_redonne_A(self):
+        _, a = handle(DATA, "/api/strategies/A/series")
+        _, k = handle(DATA, f"/api/strategies/{CLE_A}/series", "spread_bps=4&cap_pct=10")
+        self.assertEqual(k["months"], a["months"])
+        self.assertLess(max(abs(x - y) for x, y in zip(a["returns"], k["returns"])), 1e-5)
+        _, pa = handle(DATA, "/api/strategies/A/positions", "month=2025-07")
+        _, pk = handle(DATA, f"/api/strategies/{CLE_A}/positions", "month=2025-07&spread_bps=4&cap_pct=10")
+        self.assertEqual([h["ticker"] for h in pk["holdings"]], [h["ticker"] for h in pa["holdings"]])
+        self.assertEqual(pk["exited"], pa["exited"])
+        self.assertTrue(all(m["name"] for m in pk["exited"]))
+
+    @unittest.skipUnless(MOTEUR, "numpy et pandas absents")
+    def test_plafond_respecte(self):
+        key = "vol1y.mom6m.eq.h3.w30-30-40.none"
+        _, p = handle(DATA, f"/api/strategies/{key}/positions", "month=2025-07&cap_pct=5")
+        self.assertLessEqual(max(h["weightPct"] for h in p["holdings"]), 5 + 1e-9)
+        _, s = handle(DATA, f"/api/strategies/{key}/series", "cap_pct=5")
+        a = s["attribution"]
+        for k in (0, 100, len(s["months"]) - 1):
+            total = a["long"][k] + a["short"][k] + a["hedge"][k] + a["riskFree"][k] - a["repo"][k] - a["costs"][k]
+            self.assertAlmostEqual(total, s["returns"][k], places=5)
