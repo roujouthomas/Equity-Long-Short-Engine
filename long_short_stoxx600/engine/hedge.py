@@ -6,8 +6,10 @@
 - Calibration causale : chaque mois, le ratio de couverture est multiplié par κ, pente de la
   régression (fenêtre croissante, mois strictement antérieurs, au moins 36 mois) du rendement
   non couvert sur « bêta ex ante × rendement du future ». κ = 1 avant, puis borné à [0,5 ; 2].
-- P&L du future, par mois et par unité de notionnel vendu : rendement de l'indice de
-  référence + dividende de l'indice / 12 − taux sans risque du mois (`hunit`).
+- P&L du future, par mois et par unité de notionnel vendu : rendement du STOXX 600
+  (ETF dividendes réinvestis) + dividende de l'indice / 12 − taux sans risque du mois (`hunit`).
+- Bêta réalisé (choix de la mesure, filtre de A) : contre l'indice de référence du moteur
+  (`market.bench`, indice maison par défaut), pas contre le future.
 - Mesure retenue (`auto`) : parmi h ∈ {1, 5, 21} jours et s ∈ {0, 1/3}, celle qui laisse le
   bêta réalisé moyen de 12 stratégies de référence le plus près de 0. Ce choix ne regarde
   que le bêta, pas le Sharpe.
@@ -39,7 +41,7 @@ class Hedge:
 
 def bench_is_total_return(market):
     """Vrai quand la série de référence contient déjà les dividendes (ETF dividendes réinvestis)."""
-    return "dividendes réinvestis" in market.bench_name
+    return "dividendes réinvestis" in market.hedge_name
 
 
 def hedge_unit(market, index_div_yield):
@@ -48,7 +50,7 @@ def hedge_unit(market, index_div_yield):
     ``index_div_yield`` (par an) ne s'ajoute que si l'indice est un indice de prix. Avec une série
     dividendes réinvestis, il vaut 0 : sinon le dividende est compté deux fois (issue #18).
     """
-    return market.bench + index_div_yield / 12 - market.hold_rf
+    return market.hedge + index_div_yield / 12 - market.hold_rf
 
 
 def repo_row(market, repo_bps, add_rf):

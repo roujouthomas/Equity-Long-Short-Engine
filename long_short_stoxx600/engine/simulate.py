@@ -81,7 +81,7 @@ def fin_engine(market, Wt, hb, hedge, *, cap, tc_bps, repo_bps, add_rf, hedge_tc
     a = np.array(rows); ii = a[:, 0].astype(int)
     hold = market.hold
     out = pd.DataFrame({"rebal_date": market.sig[ii], "long_pnl": a[:, 1], "short_pnl": a[:, 2], "repo": a[:, 3], "tc": a[:, 4], "hedge": a[:, 5],
-                        "hedge_tc": a[:, 6], "ret_total": a[:, 7], "ret_excess": a[:, 8], "rf": hold_rf[ii], "bench": hold["bench"].values[ii],
+                        "hedge_tc": a[:, 6], "ret_total": a[:, 7], "ret_excess": a[:, 8], "rf": hold_rf[ii], "bench": hold["bench"].values[ii], "hedge_index": hold["hedge"].values[ii],
                         "traded": a[:, 9], "trimmed": a[:, 10], "f": a[:, 11], "beta_hedge": a[:, 12], "n_long": a[:, 13], "n_short": a[:, 14],
                         "long_exp": a[:, 15], "short_exp": a[:, 16], "rf_pnl": a[:, 17], "tc_rebal": a[:, 18], "trim_cost": a[:, 19]},
                        index=pd.DatetimeIndex(hold["period_end"].values[ii]))
