@@ -81,9 +81,10 @@ PARAMETRES_FIGES = {
 }
 
 # Stratégies retenues (fiche p. 2-3 pour A, p. 4 pour B).
-CONFIG_A_REFERENCE = {"lv": "bêta", "mo": "12-1 & retour 1m", "sc": "invvol", "hd": 0, "w": (0.20, 0.35, 0.45), "ovl": None}
-CONFIG_B_REFERENCE = {"lv": "bêta", "mo": "12-1 & retour 1m", "sc": "invvol", "hd": 0, "w": (0.20, 0.35, 0.45),
-                      "ovl": ("vol", {"target": 0.06})}
+# Grille du 21 décembre 2026 (indice maison, plafond short, coupe-circuit) : A = coupe-circuit 4 % ; B = vol cible 10 % + coupe-circuit 4 %.
+CONFIG_A_REFERENCE = {"lv": "bêta", "mo": "12-1 & retour 1m", "sc": "invvol", "hd": 0, "w": (0.25, 0.30, 0.45), "scap": 0.10,
+                      "ovl": ("none", {"cb": 0.04})}
+CONFIG_B_REFERENCE = dict(CONFIG_A_REFERENCE, ovl=("vol", {"target": 0.10, "cb": 0.04}))
 # Définition des critères choisis (section 11 du notebook ; fiche p. 2) :
 # pilier faible risque = bêta 1 an ; momentum = 12 mois hors dernier mois, corrigé de 0,5 fois le dernier mois.
 VARIANTE_VOL_A_B = {"beta_1y": 1.0}
@@ -132,7 +133,7 @@ class ParametresFiges(unittest.TestCase):
         self.assertEqual(ref.CONFIG_B, CONFIG_B_REFERENCE)
 
     def test_poids_dans_la_grille(self):
-        # 20 % / 35 % / 45 % : multiples du pas, entre les bornes, somme 100 %
+        # 25 % / 30 % / 45 % : multiples du pas, entre les bornes, somme 100 %
         w = CONFIG_A_REFERENCE["w"]
         self.assertAlmostEqual(sum(w), 1.0, places=12)
         for x in w:

@@ -45,31 +45,38 @@ class DonneesTests(unittest.TestCase):
         # Indice de prix : 232 fin 2026-11 (base 100 fin 2010) ; dividendes réinvestis : 345.
         self.assertAlmostEqual(100 * math.prod(1 + r for r in DATA["stoxx600"]), 232.4, delta=0.2)
         self.assertAlmostEqual(100 * math.prod(1 + r for r in DATA["stoxx600Tr"]), 345.0, delta=0.1)
-        self.assertEqual(DATA["exposure"]["A"], [1.0] * 191)
-        self.assertAlmostEqual(sum(DATA["exposure"]["B"]) / 191, 0.44, places=2)  # fiche, p. 5
+        # Coupe-circuit 4 % (A et B) et vol cible 10 % (B) : exposition moyenne 0,93 et 0,67 (notebook §26).
+        self.assertAlmostEqual(sum(DATA["exposure"]["A"]) / 191, 0.925, places=3)
+        self.assertAlmostEqual(sum(DATA["exposure"]["B"]) / 191, 0.671, places=3)
+        # Indice maison (référence et bêta) : 330 fin 2026-11, base 100 fin 2010.
+        self.assertEqual(len(DATA["benchmark"]), 191)
+        self.assertAlmostEqual(100 * math.prod(1 + r for r in DATA["benchmark"]), 330.2, delta=0.2)
 
 
 class StrategiesTests(unittest.TestCase):
     def test_statistiques_du_moteur(self):
         a, b = summary("A")["stats"], summary("B")["stats"]
-        self.assertAlmostEqual(a["sharpe"], 1.032, delta=0.005)
-        self.assertAlmostEqual(b["sharpe"], 1.069, delta=0.005)
-        # B : rendement 8,9 %/an, volatilité 7,7 %, max drawdown −13,5 %, bêta −0,02.
-        self.assertAlmostEqual(a["annualReturn"], 0.185, delta=0.0005)
-        self.assertAlmostEqual(b["annualReturn"], 0.0887, delta=0.0005)
-        self.assertAlmostEqual(b["volatility"], 0.077, delta=0.0005)
-        self.assertAlmostEqual(b["maxDrawdown"], -0.135, delta=0.001)
-        self.assertAlmostEqual(b["beta"], -0.02, delta=0.005)
-        self.assertAlmostEqual(a["maxDrawdown"], -0.288, delta=0.001)
-        self.assertAlmostEqual(a["totalCostPct"], 2.23, delta=0.005)
-        self.assertAlmostEqual(b["totalCostPct"], 0.98, delta=0.005)
-        self.assertEqual((a["walkForwardSharpe"], b["walkForwardSharpe"]), (0.40, 0.44))
+        # Grille du 21 décembre 2026 (notebook §25-26) ; bêta contre l'indice maison.
+        self.assertAlmostEqual(a["sharpe"], 1.111, delta=0.005)
+        self.assertAlmostEqual(b["sharpe"], 1.147, delta=0.005)
+        # B : rendement 13,2 %/an, volatilité 10,8 %, max drawdown −15,7 %, bêta −0,07.
+        self.assertAlmostEqual(a["annualReturn"], 0.176, delta=0.0005)
+        self.assertAlmostEqual(b["annualReturn"], 0.132, delta=0.0005)
+        self.assertAlmostEqual(b["volatility"], 0.108, delta=0.0005)
+        self.assertAlmostEqual(b["maxDrawdown"], -0.157, delta=0.001)
+        self.assertAlmostEqual(b["beta"], -0.071, delta=0.005)
+        self.assertAlmostEqual(a["beta"], -0.094, delta=0.005)
+        self.assertAlmostEqual(a["maxDrawdown"], -0.216, delta=0.001)
+        self.assertAlmostEqual(a["totalCostPct"], 2.07, delta=0.005)
+        self.assertAlmostEqual(b["totalCostPct"], 1.49, delta=0.005)
+        self.assertEqual((a["walkForwardSharpe"], b["walkForwardSharpe"]), (0.38, 0.42))
 
     def test_cles_et_parametres(self):
         a, b = summary("A"), summary("B")
-        self.assertEqual(a["key"], "beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.none")
-        self.assertEqual(b["key"], "beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.vt6")
-        self.assertEqual((a["params"]["volTargetPct"], b["params"]["volTargetPct"]), (None, 6))
+        self.assertEqual(a["key"], "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4")
+        self.assertEqual(b["key"], "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.vt10_cb4")
+        self.assertEqual((a["params"]["volTargetPct"], b["params"]["volTargetPct"]), (None, 10))
+        self.assertEqual(a["params"]["circuitBreakerPct"], 4)
         self.assertEqual(sum(a["params"]["pillarWeights"].values()), 100)
 
     def test_series(self):
@@ -77,15 +84,16 @@ class StrategiesTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["engine"], "daily-exact")
         self.assertEqual(body["returns"], DATA["returns"]["B"])
-        self.assertAlmostEqual(min(body["returns"]), -0.111, delta=0.0005)  # juillet 2025
+        self.assertAlmostEqual(min(body["returns"]), -0.0951, delta=0.0005)  # juillet 2025
+        self.assertEqual(len(body["benchmark"]), len(body["months"]))
         self.assertTrue(body["limits"])
 
 
 class FraisTests(unittest.TestCase):
     def test_scenario_par_defaut_redonne_rets_v3(self):
-        expected = {  # fiche, p. 5, % du capital par an
-            "A": {"spread": 1.18, "repoMargin": 0.40, "repoEster": 0.61, "hedge": 0.04, "total": 2.23},
-            "B": {"spread": 0.52, "repoMargin": 0.18, "repoEster": 0.26, "hedge": 0.02, "total": 0.98},
+        expected = {  # notebook §26 du 21 décembre 2026, % du capital par an
+            "A": {"spread": 1.11, "repoMargin": 0.37, "repoEster": 0.55, "hedge": 0.04, "total": 2.07},
+            "B": {"spread": 0.79, "repoMargin": 0.27, "repoEster": 0.40, "hedge": 0.03, "total": 1.49},
         }
         for strategy_id, lines in expected.items():
             with self.subTest(strategy=strategy_id):
@@ -98,17 +106,17 @@ class FraisTests(unittest.TestCase):
                 self.assertAlmostEqual(total["eurPerYear"], total["pctPerYear"] / 100 * 100e6)
 
     def test_sensibilites_du_moteur(self):
-        # Moteur exact : de 0 à 10 bps de spread, Sharpe de A 1,10 → 0,93 et de B 1,13 → 0,97.
-        for strategy_id, (at0, at10) in {"A": (1.099, 0.931), "B": (1.135, 0.969)}.items():
+        # De 0 à 10 bps de spread, Sharpe de A 1,18 → 1,00 et de B 1,22 → 1,04 (moteur exact : 1,18 → 1,02 et 1,22 → 1,04).
+        for strategy_id, (at0, at10) in {"A": (1.184, 1.001), "B": (1.219, 1.039)}.items():
             with self.subTest(strategy=strategy_id):
                 self.assertAlmostEqual(cost(strategy_id, spread_bps=0)["sharpe"], at0, delta=0.006)
                 self.assertAlmostEqual(cost(strategy_id, spread_bps=10)["sharpe"], at10, delta=0.005)
-        # Fiche p. 6 : à 3 bps, frais totaux 1,93 % (A) et 0,84 % (B).
-        self.assertAlmostEqual(cost("A", spread_bps=3)["costs"]["total"]["pctPerYear"], 1.93, delta=0.006)
-        self.assertAlmostEqual(cost("B", spread_bps=3)["costs"]["total"]["pctPerYear"], 0.84, delta=0.007)
-        # Moteur exact : un repo à ESTER + 100 bps coûte 0,035 point de Sharpe à A.
+        # Notebook §26 : à 3 bps, frais totaux 1,79 % (A) et 1,29 % (B).
+        self.assertAlmostEqual(cost("A", spread_bps=3)["costs"]["total"]["pctPerYear"], 1.79, delta=0.006)
+        self.assertAlmostEqual(cost("B", spread_bps=3)["costs"]["total"]["pctPerYear"], 1.29, delta=0.007)
+        # Moteur exact : un repo à ESTER + 100 bps coûte 0,04 point de Sharpe à A.
         drop = cost("A")["sharpe"] - cost("A", repo_bps=100)["sharpe"]
-        self.assertAlmostEqual(drop, 0.035, delta=0.006)
+        self.assertAlmostEqual(drop, 0.036, delta=0.006)
 
     def test_serie_nette_coherente_avec_les_frais(self):
         for strategy_id in ("A", "B"):
@@ -175,14 +183,15 @@ class PositionsTests(unittest.TestCase):
         self.assertEqual(body["months"], DATA["months"])
 
     def test_juillet_2025_abivax(self):
-        # Exemple de l'issue #10 : le short concentré sur Abivax explique la perte de A en juillet 2025.
+        # Exemple de l'issue #10 : le short sur Abivax explique la perte de A en juillet 2025. Le coupe-circuit
+        # avait réduit l'exposition de moitié (perte de juin) : 1,77 % du capital au lieu de 3,54 %.
         p = positions("A", "2025-07")
         self.assertEqual(p["rebalanceDate"], "2025-06-30")
         abvx = next(h for h in p["holdings"] if h["ticker"] == "ABVX.PA")
         self.assertEqual((abvx["side"], abvx["monthsHeld"]), ("short", 1))
-        self.assertAlmostEqual(abvx["weightPct"], 3.54, delta=0.005)
+        self.assertAlmostEqual(abvx["weightPct"], 1.77, delta=0.005)
         self.assertAlmostEqual(abvx["returnEur"], 8.64, delta=0.005)       # +864 %
-        self.assertAlmostEqual(abvx["contribution"], -0.2659, delta=5e-5)  # −26,6 points de capital
+        self.assertAlmostEqual(abvx["contribution"], -0.1413, delta=5e-5)  # −14,1 points de capital
         self.assertEqual(min(p["holdings"], key=lambda h: h["contribution"])["ticker"], "ABVX.PA")
         self.assertIn({"ticker": "ABVX.PA", "name": "ABIVAX Société Anonyme", "side": "short"}, p["entered"])
         # Somme des contributions de la jambe short = P&L short de l'attribution.
@@ -190,10 +199,10 @@ class PositionsTests(unittest.TestCase):
         k = series["months"].index("2025-07")
         shorts = sum(h["contribution"] for h in p["holdings"] if h["side"] == "short")
         self.assertAlmostEqual(shorts, series["attribution"]["short"][k], delta=1e-4)
-        self.assertAlmostEqual(series["returns"][k], -0.24454, delta=1e-5)
+        self.assertAlmostEqual(series["returns"][k], -0.13247, delta=1e-5)
 
     def test_jambes_et_couverture(self):
-        for strategy_id, exposure in (("A", 1.0), ("B", 0.4214)):
+        for strategy_id, exposure in (("A", 0.5), ("B", 0.3397)):
             p = positions(strategy_id, "2025-07")
             s = p["summary"]
             self.assertEqual(s["count"], 40)
@@ -202,8 +211,8 @@ class PositionsTests(unittest.TestCase):
             self.assertAlmostEqual(s["shortPct"], exposure * 100, delta=0.01)
             self.assertAlmostEqual(s["netPct"], 0, delta=0.01)
             self.assertTrue(all(h["weightPct"] <= 10 * exposure + 1e-6 for h in p["holdings"]), "plafond 10 % par titre")
-            self.assertEqual((p["hedge"]["beta"], p["hedge"]["kappa"]), (-0.8111, 1.1903))
-        self.assertAlmostEqual(positions("A", "2025-07")["hedge"]["notionalPct"], 96.542, delta=1e-3)
+            self.assertEqual((p["hedge"]["beta"], p["hedge"]["kappa"]), (-0.8159, 1.1597))
+        self.assertAlmostEqual(positions("A", "2025-07")["hedge"]["notionalPct"], 47.313, delta=1e-3)
 
     def test_entrees_sorties_et_anciennete(self):
         premier = positions("A", "2011-01")
@@ -267,7 +276,7 @@ try:
 except ImportError:
     MOTEUR = False
 
-CLE_A = "beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.none"
+CLE_A = "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4"
 
 
 class GrilleEtCandidatsTests(unittest.TestCase):

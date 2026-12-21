@@ -71,10 +71,12 @@ def selections(market, w, lv, mo, hold):
     return select_leg(S, cfg.n_long, +1, hold, market.thr), select_leg(S, cfg.n_short, -1, hold, market.thr), S
 
 
-def legs(market, lv, mo, scheme, hold, w, cap=None):
-    """Poids cibles des jambes longue et short au rebalancement, en fraction du capital (positifs)."""
+def legs(market, lv, mo, scheme, hold, w, cap=None, short_cap=None):
+    """Poids cibles des jambes longue et short au rebalancement, en fraction du capital (positifs).
+    `short_cap` : plafond de la jambe short (par défaut celui de la jambe longue)."""
     cfg = market.cfg
     cap = cfg.position_cap if cap is None else cap
+    short_cap = cap if short_cap is None else short_cap
     sl, ss, _ = selections(market, w, lv, mo, hold)
     return (leg_matrix(sl, scheme, cfg.long_exposure, cap, market.vol1y),
-            leg_matrix(ss, scheme, cfg.short_exposure, cap, market.vol1y))
+            leg_matrix(ss, scheme, cfg.short_exposure, short_cap, market.vol1y))

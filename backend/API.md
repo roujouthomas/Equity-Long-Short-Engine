@@ -16,7 +16,7 @@ Un candidat est une stratégie complète de la grille du notebook v3 (§23). Sa 
 
 ```
 beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.none
-│      │             │    │  │         └ règle de risque : none, vt6, vt8, vt10 (vol cible en %)
+│      │             │    │  │         └ règle de risque : none, vt6, vt8, vt10 (vol cible en %), dd3-10, dd5-15, cb4, cb6, cb8 (coupe-circuit) ou une règle avec coupe-circuit (vt10_cb4…)
 │      │             │    │  └ poids faible risque - dividende - momentum, en %
 │      │             │    └ détention minimale en mois : h0 ou h3
 │      │             └ pondération dans la jambe : eq (égale) ou ivol (inverse de la vol)
@@ -43,7 +43,9 @@ beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.none
 | `mom6m_12_1` | 50 % 6 mois + 50 % 12-1 |
 | `mom12_1_rev1m` | 12-1, moins 0,5 × rendement du dernier mois |
 
-A = `beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.none` ; B = la même avec `vt6` (fiche, p. 2-4).
+Septième champ facultatif : plafond de la jambe short en %, `.s6` ou `.s7` (absent = 10 %, comme la jambe longue).
+
+A = `beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4` ; B = la même avec `vt10_cb4` (grille du 21 décembre 2026, notebook §24). Avant : `…w20-35-45.none` et `…vt6` (fiche du 13 décembre).
 
 Les deux règles « réduction après perte » du notebook (§24, drawdown entre 3 et 10 % et entre 5 et 15 %) ne sont pas dans la grille (issue #16) : B ne les retient pas, et elles grossiraient l'export de moitié.
 
@@ -69,7 +71,7 @@ Bornes des frais : `spread_bps` de 0 à 10, `repo_bps` de 30 à 100, `index_div_
 
 Format décidé dans l'issue #16. Le type `GridResponse` de `frontend/types.ts` fait foi.
 
-- **Nombre de candidats.** 9 576 combinaisons (7 mesures du faible risque × 6 du momentum × 2 pondérations × 2 détentions × 57 jeux de poids) × 4 règles de risque (`none`, `vt6`, `vt8`, `vt10`) = **38 304 candidats** (`count`).
+- **Nombre de candidats.** 28 728 combinaisons (7 mesures du faible risque × 6 du momentum × 2 pondérations × 2 détentions × 3 plafonds short × 57 jeux de poids). Le notebook les croise avec 24 règles de risque ; l'export en garde 6 (`none`, `vt6`, `vt8`, `vt10`, `cb4`, `vt10_cb4`) = **172 368 candidats** (`count`), dont A et B.
 - **En colonnes.** `candidates` contient un tableau par champ, la ligne *i* de chaque tableau décrit le même candidat : `key`, indices `structure`, `weights` et `riskReduction` vers `dimensions`, puis `sharpe`, `annualReturn`, `volatility`, `maxDrawdown`, `beta`, `turnover`, `sharpeFirstHalf` et `sharpeSecondHalf` (avant et après `period.halfSplit`).
 - **Clés et libellés.** `key` suit le format ci-dessus. `dimensions` garde les libellés du notebook (`bêta`, `12-1 & retour 1m`, `vol cible 6%`) pour l'affichage ; `dimensions.riskRules[i]` est l'identifiant de `dimensions.riskReductions[i]`.
 - **A et B.** `selected` donne leur ligne ; `walkForward` le Sharpe en validation glissante de la procédure de choix, avec le Sharpe en échantillon sur les mêmes mois (A : 0,40 contre 0,72 ; B : 0,44 contre 0,66).

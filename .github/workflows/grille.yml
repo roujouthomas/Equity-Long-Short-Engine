@@ -1,0 +1,40 @@
+name: Recalculer la grille du moteur long/short
+# Lance à la main (onglet Actions, « Run workflow ») la grille complète du notebook v3 :
+# 28 728 candidats × 24 règles de réduction du risque, puis A et B au moteur quotidien exact.
+# Les fichiers recalculés sont publiés comme artefact du job, et comparés à ceux du dépôt.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - long_short_stoxx600/engine/**
+      - long_short_stoxx600/notebooks/long_short_engine_v3.ipynb
+      - long_short_stoxx600/resultats/export_*.py
+permissions:
+  contents: read
+jobs:
+  grille:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@v5 # étiquette : SHA à épingler comme les autres workflows
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy pandas matplotlib
+      - name: Décompresser les données
+        run: cd long_short_stoxx600/data/stoxx600_extraction && gunzip -k *.csv.gz
+      - name: Grille (approximation mensuelle) et choix de A et B
+        run: python long_short_stoxx600/resultats/export_grille_v3.py long_short_stoxx600/data/stoxx600_extraction
+      - name: A et B au moteur quotidien exact (plafonds, positions)
+        run: |
+          python long_short_stoxx600/resultats/export_plafonds_v3.py
+          python long_short_stoxx600/resultats/export_positions_v3.py
+      - name: Écart avec les fichiers du dépôt
+        run: git diff --stat -- long_short_stoxx600/resultats
+      - uses: actions/upload-artifact@v4 # étiquette : SHA à épingler comme les autres workflows
+        with:
+          name: grille-long-short
+          path: |
+            long_short_stoxx600/resultats/grille_v3.json
+            long_short_stoxx600/resultats/positions_v3.json

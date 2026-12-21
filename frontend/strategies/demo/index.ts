@@ -2,7 +2,8 @@
 // Pour les retirer : supprimer ce dossier et l’import de `loadDemo` dans ../api.ts.
 // Séries : long_short_stoxx600/resultats/rets_v3.csv. Frais et turnover : fiche PDF, page 5 et 6
 // (scénario par défaut : spread 4 bps, repo ESTER + 40 bps, aucun dividende ajouté à l’indice, déjà dividendes réinvestis).
-// Sharpe en validation glissante : notebook v3, section 24, relancé le 14 décembre 2026.
+// Sharpe en validation glissante, frais et turnover : notebook v3, sections 24 et 26, relancé le 21 décembre 2026
+// (indice maison, plafond short et coupe-circuit dans la grille).
 import csv from "../../../long_short_stoxx600/resultats/rets_v3.csv?raw"
 import type {
   ApiEnvelope, CostsResponse, SeriesResponse, StrategiesResponse, StrategyId, StrategyParams, UniverseResponse,
@@ -19,19 +20,21 @@ const envelope: ApiEnvelope = {
 }
 
 const common: Omit<StrategyParams, "volTargetPct"> = {
-  pillarWeights: { lowRisk: 20, dividendYield: 35, momentum: 45 },
+  pillarWeights: { lowRisk: 25, dividendYield: 30, momentum: 45 },
   longCount: 20,
   shortCount: 20,
   weighting: "inverse de la volatilité",
   maxWeightPct: 10,
   rebalancing: "mensuel",
   hedge: "future sur l’indice",
+  circuitBreakerPct: 4,
+  shortMaxWeightPct: 10,
 }
 
 // Fiche, page 5 : % du capital par an. Page 6 : turnover des jambes.
 const fiche = {
-  A: { spread: 1.18, repoMargin: 0.4, repoEster: 0.61, hedge: 0.04, total: 2.23, turnover: 29.4, walkForwardSharpe: 0.4 },
-  B: { spread: 0.52, repoMargin: 0.18, repoEster: 0.26, hedge: 0.02, total: 0.97, turnover: 13.1, walkForwardSharpe: 0.44 },
+  A: { spread: 1.11, repoMargin: 0.37, repoEster: 0.55, hedge: 0.04, total: 2.07, turnover: 27.8, walkForwardSharpe: 0.38 },
+  B: { spread: 0.79, repoMargin: 0.27, repoEster: 0.4, hedge: 0.03, total: 1.49, turnover: 19.9, walkForwardSharpe: 0.42 },
 }
 
 const returnsOf = (id: StrategyId) => table[id]
@@ -41,9 +44,9 @@ export function demoStrategies(): StrategiesResponse {
     ...envelope,
     strategies: (["A", "B"] as const).map((id) => ({
       id,
-      key: `beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.${id === "A" ? "none" : "vt6"}`,
+      key: `beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.${id === "A" ? "cb4" : "vt10_cb4"}`,
       name: id === "A" ? "Stratégie A (Sharpe)" : "Stratégie B (Sharpe + drawdown limité)",
-      params: { ...common, volTargetPct: id === "B" ? 6 : null },
+      params: { ...common, volTargetPct: id === "B" ? 10 : null },
       stats: {
         sharpe: sharpe(returnsOf(id), table.RF),
         annualReturn: annualisedReturn(returnsOf(id)),
@@ -64,9 +67,10 @@ export function demoSeries(id: StrategyId): SeriesResponse {
     strategy: id,
     months: table.months,
     returns: returnsOf(id),
-    rollingBeta36m: rollingBeta(returnsOf(id), table.STOXX600, table.RF),
+    rollingBeta36m: rollingBeta(returnsOf(id), table.BENCH ?? table.STOXX600, table.RF),
     stoxx600: table.STOXX600_PRIX,
     stoxx600Tr: table.STOXX600,
+    ...(table.BENCH ? { benchmark: table.BENCH } : {}),
     riskFree: table.RF,
   }
 }

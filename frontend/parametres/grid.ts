@@ -45,7 +45,8 @@ export function statsOf(grid: GridResponse, row: number): CandidateStats {
 
 /** Index de la structure dans dimensions.structures, ou -1. */
 export const structureIndex = (grid: GridResponse, s: GridStructure) => grid.dimensions.structures.findIndex((x) =>
-  x.volDefinition === s.volDefinition && x.momentumDefinition === s.momentumDefinition && x.weighting === s.weighting && x.minHoldMonths === s.minHoldMonths)
+  x.volDefinition === s.volDefinition && x.momentumDefinition === s.momentumDefinition && x.weighting === s.weighting && x.minHoldMonths === s.minHoldMonths
+  && (x.shortCapPct ?? 10) === (s.shortCapPct ?? 10))
 
 /** Index du jeu de poids (lowRisk, dividendYield ; momentum = le reste), ou -1 s’il n’est pas dans la grille. */
 export const weightsIndex = (grid: GridResponse, lowRisk: number, dividendYield: number) =>
@@ -136,13 +137,20 @@ export function heatmap(grid: GridResponse, structure: number, riskReduction: nu
   return { axis, cells, min: Math.min(...values), max: Math.max(...values) }
 }
 
-/** Règle de choix de A dans le notebook : meilleur Sharpe sans réduction du risque, bêta réalisé dans la tolérance. */
+/** Tolérance de bêta appliquée au choix de A ou de B (élargie par le notebook si trop peu de candidats passent). */
+export const betaToleranceOf = (grid: GridResponse, id: StrategyId) => grid.rules.betaToleranceUsed?.[id] ?? grid.rules.betaTolerance
+
+/** Règles permises pour A : aucune réduction du risque, ou coupe-circuit seul. */
+export const allowedForA = (rule: string) => rule === "none" || /^cb\d+$/.test(rule)
+
+/** Règle de choix de A dans le notebook : meilleur Sharpe sans réduction du risque (coupe-circuit seul permis), bêta réalisé dans la tolérance. */
 export function pickA(grid: GridResponse) {
   const c = grid.candidates
-  const none = grid.dimensions.riskRules.indexOf("none")
+  const ok = grid.dimensions.riskRules.map(allowedForA)
+  const tol = betaToleranceOf(grid, "A")
   let best = -1
   for (let i = 0; i < c.sharpe.length; i++) {
-    if (c.riskReduction[i] !== none || !betaOk(c.beta[i]!, grid.rules.betaTolerance)) continue
+    if (!ok[c.riskReduction[i]!] || !betaOk(c.beta[i]!, tol)) continue
     if (best < 0 || c.sharpe[i]! > c.sharpe[best]!) best = i
   }
   return best
@@ -152,8 +160,9 @@ export function pickA(grid: GridResponse) {
 export function pickB(grid: GridResponse, drawdownTarget = grid.rules.drawdownTarget) {
   const c = grid.candidates
   let best = -1
+  const tol = betaToleranceOf(grid, "B")
   for (let i = 0; i < c.sharpe.length; i++) {
-    if (!betaOk(c.beta[i]!, grid.rules.betaTolerance) || c.maxDrawdown[i]! < drawdownTarget) continue
+    if (!betaOk(c.beta[i]!, tol) || c.maxDrawdown[i]! < drawdownTarget) continue
     if (best < 0 || c.sharpe[i]! > c.sharpe[best]!) best = i
   }
   return best

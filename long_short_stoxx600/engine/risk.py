@@ -3,6 +3,9 @@
 - Vol cible (vt6, vt8, vt10) : facteur f = min(1, cible / vol des 12 derniers mois du rendement
   en excès ramené à pleine exposition), au moins 6 mois d'historique, f ≥ 0,25.
 - Réduction après perte (dd) : f baisse linéairement de 1 à 0,25 quand le drawdown passe de d0 à d1.
+- Coupe-circuit (cb4, cb6, cb8, seul ou ajouté à une autre règle : vt6_cb6…) : si le rendement en
+  excès du mois est inférieur à −4, −6 ou −8 %, le facteur est multiplié par 0,5 le mois suivant,
+  puis remonte de 0,25 par mois jusqu'à 1.
 Le facteur multiplie les deux jambes et le ratio de couverture du mois.
 """
 import numpy as np
@@ -15,6 +18,12 @@ RISK_RULES = {
     "dd3-10": ("dd", {"d0": 0.03, "d1": 0.10}),
     "dd5-15": ("dd", {"d0": 0.05, "d1": 0.15}),
 }
+CB_LOSSES = {"cb4": 0.04, "cb6": 0.06, "cb8": 0.08}
+CB_CUT, CB_STEP = 0.5, 0.25
+for _base, _spec in list(RISK_RULES.items()):
+    for _cb, _loss in CB_LOSSES.items():
+        _kind, _p = ("none", {}) if _spec is None else _spec
+        RISK_RULES[_cb if _spec is None else f"{_base}_{_cb}"] = (_kind, {**_p, "cb": _loss})
 
 
 class Overlay:
@@ -24,14 +33,19 @@ class Overlay:
         self.kind, self.p = kind, p
 
     def label(self):
-        if self.kind == "vol": return f"vol cible {self.p['target']:.0%}"
-        if self.kind == "dd": return f"drawdown {self.p['d0']:.0%}-{self.p['d1']:.0%}"
-        return "aucune"
+        base = ""
+        if self.kind == "vol": base = f"vol cible {self.p['target']:.0%}"
+        if self.kind == "dd": base = f"drawdown {self.p['d0']:.0%}-{self.p['d1']:.0%}"
+        cb = f"coupe-circuit {self.p['cb']:.0%}" if self.p.get("cb") else ""
+        return " + ".join(x for x in (base, cb) if x) or "aucune"
 
     def start(self, K):
-        self.K, self.u, self.nav, self.peak = K, [], np.ones(K), np.ones(K)
+        self.K, self.u, self.nav, self.peak, self.fcb = K, [], np.ones(K), np.ones(K), np.ones(K)
 
     def factor(self):
+        return self.base_factor() * self.fcb if self.p.get("cb") else self.base_factor()
+
+    def base_factor(self):
         p = self.p; fmin = p.get("fmin", 0.25)
         if self.kind == "vol":
             if len(self.u) < p.get("min_obs", 6): return np.ones(self.K)
@@ -44,6 +58,8 @@ class Overlay:
 
     def update(self, ex, ret, f):
         self.u.append(ex / np.maximum(f, 1e-9)); self.nav = self.nav * (1 + ret); self.peak = np.maximum(self.peak, self.nav)
+        if self.p.get("cb"):
+            self.fcb = np.where(ex < -self.p["cb"], self.p.get("cut", CB_CUT), np.minimum(1.0, self.fcb + self.p.get("step", CB_STEP)))
 
 
 def make_overlay(rule):

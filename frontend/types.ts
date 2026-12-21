@@ -105,6 +105,10 @@ export type StrategyParams = {
   hedge: string
   /** Cible de volatilité annuelle en % (B seulement), null sinon. */
   volTargetPct: number | null
+  /** Coupe-circuit : perte mensuelle (en excès, %) au-delà de laquelle l’exposition est divisée par deux le mois suivant. Absent des anciennes réponses. */
+  circuitBreakerPct?: number | null
+  /** Plafond par titre de la jambe short, en %. */
+  shortMaxWeightPct?: number
 }
 
 export type StrategyStats = {
@@ -161,6 +165,8 @@ export type SeriesResponse = ApiEnvelope & {
   attribution?: Attribution
   /** STOXX 600 dividendes réinvestis, approché par un ETF (`stoxx600_tr_etf`), rendements mensuels en décimal. */
   stoxx600Tr?: number[]
+  /** Indice maison : titres actuels du STOXX 600, capitalisation reconstituée, achat-conservation depuis 2010 (référence et bêta). */
+  benchmark?: number[]
   /** AAAA-MM. */
   months: string[]
   /** Rendements mensuels nets de frais, en décimal. */
@@ -205,8 +211,8 @@ export type UniverseResponse = ApiEnvelope & (
 // Unités : rendements, volatilités et drawdowns en décimal annuel ; Sharpe en excès d’ESTER, annualisé ;
 // turnover en multiple du capital par an ; poids des piliers en %.
 
-/** Règle de réduction du risque : aucune, ou vol cible 6, 8 ou 10 %. */
-export type RiskRule = "none" | "vt6" | "vt8" | "vt10"
+/** Règle de réduction du risque : aucune, vol cible 6, 8 ou 10 %, coupe-circuit (cb4, cb6, cb8), ou une vol cible avec coupe-circuit (vt6_cb6…). */
+export type RiskRule = string
 
 export type GridStructure = {
   /** Mesure du pilier faible risque (ex. « bêta », « 1y »). */
@@ -216,6 +222,8 @@ export type GridStructure = {
   /** Pondération dans une jambe : « equal » ou « invvol ». */
   weighting: string
   minHoldMonths: number
+  /** Plafond par titre de la jambe short, en % (10 = comme la jambe longue). Absent dans les anciens exports. */
+  shortCapPct?: number
 }
 
 export type GridWeights = { lowRisk: number; dividendYield: number; momentum: number }
@@ -289,6 +297,9 @@ export type GridResponse = ApiEnvelope & {
     repoAddsEster: boolean
     indexDividendPct: number
     betaTolerance: number
+    /** Tolérance de bêta réellement appliquée au choix de A et de B : si moins de 5 % des candidats sont dans ±betaTolerance,
+     * le notebook garde les 5 % les plus proches de 0 (seuil élargi). */
+    betaToleranceUsed?: { A: number; B: number }
     drawdownTarget: number
     maxWeightPct: number
     longCount: number
@@ -383,7 +394,7 @@ export type CompositionResponse = ApiEnvelope & {
   /** Statistiques sur tout l’historique, après frais : Sharpe en excès d’ESTER, le reste en décimal annuel. */
   stats: { sharpe: number; annualReturn: number; volatility: number; maxDrawdown: number; beta: number }
   /** Même contenu que SeriesResponse, attribution comprise. */
-  series: Pick<SeriesResponse, "months" | "returns" | "stoxx600" | "stoxx600Tr" | "riskFree"> & { attribution: Attribution }
+  series: Pick<SeriesResponse, "months" | "returns" | "stoxx600" | "stoxx600Tr" | "benchmark" | "riskFree"> & { attribution: Attribution }
   /** Un élément par mois de `series.months`, dans le même ordre : contenu de PositionsResponse sans l’enveloppe. */
   positions: Omit<PositionsResponse, keyof ApiEnvelope | "strategy">[]
 }

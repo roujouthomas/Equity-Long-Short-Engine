@@ -84,7 +84,56 @@ def kappa_path(u, x, calib_min, bounds):
     return k
 
 
-def cand_from_legs(market, Wl, Ws, BX, hunit, repo, calib):
+TRIM_STEP = 0.0025
+_TRIM = {}
+
+
+def trim_table(market, scap):
+    """P&L (gain > 0) d'un short de poids initial w0 rogné chaque jour au plafond `scap`, avec les cours quotidiens
+    du mois, pour une grille de w0 (pas de 0,25 %) : tableaux (mois, titres, grille) et notionnel racheté. Si le
+    plafond n'est jamais atteint, P&L = −w0 × rendement du mois. Un saut d'un jour n'est rogné qu'après coup."""
+    key = (id(market), scap)
+    if key in _TRIM:
+        return _TRIM[key]
+    T_, M_ = market.T, market.M
+    g = np.round(np.arange(1, int(round(scap / TRIM_STEP)) + 1) * TRIM_STEP, 6)
+    P = np.zeros((T_, M_, len(g)), np.float32); Q = np.zeros((T_, M_, len(g)), np.float32)
+    for i in range(T_):
+        if not market.valid_rows[i] or market.ps[i] < 0 or market.pe[i] <= market.ps[i]:
+            continue
+        s, e = int(market.ps[i]), int(market.pe[i]); n = e - s
+        R = market.pr_d[s + 1:e + 1] + (market.carry[i] / n)[None, :]
+        if market.fxf is not None:
+            R = (1.0 + R) * (market.fxf[i] ** (1.0 / n))[None, :] - 1.0
+        w = np.tile(g, (M_, 1)); pnl = np.zeros_like(w); q = np.zeros_like(w); hit = np.zeros(w.shape, bool)
+        for t in range(n):
+            r = R[t][:, None]; pnl -= w * r; w = w * (1.0 + r)
+            o = w > scap + 1e-12
+            if o.any():
+                q += np.where(o, w - scap, 0.0); w = np.where(o, scap, w); hit |= o
+        P[i] = np.where(hit, pnl, -g[None, :] * market.trv[i][:, None]); Q[i] = np.where(hit, q, 0.0)
+    if len(_TRIM) > 8:
+        _TRIM.clear()
+    _TRIM[key] = (g, P, Q)
+    return _TRIM[key]
+
+
+def short_pnl_capped(market, Ws, scap):
+    """P&L de la jambe short (gain > 0) et notionnel racheté pour rogner, plafond `scap` rogné chaque jour (notebook §22)."""
+    g, P, Q = trim_table(market, scap)
+    u = np.clip(Ws / TRIM_STEP - 1.0, 0.0, len(g) - 1.0)
+    k0 = np.minimum(np.floor(u).astype(int), max(len(g) - 2, 0)); a = (u - k0)[..., None]
+    k0 = k0[..., None]; k1 = np.minimum(k0 + 1, len(g) - 1)
+
+    def pick(X):
+        return (np.take_along_axis(X, k0, 2) * (1 - a) + np.take_along_axis(X, k1, 2) * a)[..., 0]
+    small = Ws < g[0]
+    pnl = np.where(Ws > 0, np.where(small, -Ws * market.trv, pick(P)), 0.0)
+    q = np.where((Ws > 0) & ~small, pick(Q), 0.0)
+    return pnl.sum(axis=1), q.sum(axis=1)
+
+
+def cand_from_legs(market, Wl, Ws, BX, hunit, repo, calib, scap=None):
     """Approximation mensuelle (poids non dérivants) d'une stratégie, sur la période commune.
 
     Renvoie (excès brut, notionnel échangé, notionnel de couverture échangé, bêta couvert,
@@ -92,7 +141,8 @@ def cand_from_legs(market, Wl, Ws, BX, hunit, repo, calib):
     """
     cfg = market.cfg
     rows, T_ = market.rows, market.T
-    pl = (Wl * market.trv).sum(axis=1); ps_ = -(Ws * market.trv).sum(axis=1)
+    pl = (Wl * market.trv).sum(axis=1)
+    ps_, trim_s = short_pnl_capped(market, Ws, cfg.position_cap if scap is None else scap)
     bp = (Wl * BX).sum(axis=1) - (Ws * BX).sum(axis=1)
     bp0 = bp
     z = np.zeros((1, market.M))
@@ -104,7 +154,7 @@ def cand_from_legs(market, Wl, Ws, BX, hunit, repo, calib):
     ht = np.abs(np.diff(bp, prepend=0.0))
     r0 = rows[0]; tl[r0], ts[r0], ht[r0] = Wl[r0].sum(), Ws[r0].sum(), abs(bp[r0])
     g = u - bp * hunit
-    return g[rows], (tl + ts)[rows], ht[rows], bp[rows], kap[rows], bp0[rows]
+    return g[rows], (tl + ts + trim_s)[rows], ht[rows], bp[rows], kap[rows], bp0[rows]
 
 
 def realized_beta(ex, mk):

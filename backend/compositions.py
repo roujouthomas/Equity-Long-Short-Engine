@@ -79,7 +79,7 @@ def _stats(returns, data):
         "annualReturn": api.annual_return(returns),
         "volatility": math.sqrt(api._variance(returns)) * math.sqrt(12),
         "maxDrawdown": api.max_drawdown(returns),
-        "beta": api.beta(returns, data["stoxx600Tr"], data["riskFree"]),
+        "beta": api.beta(returns, data["benchmark"], data["riskFree"]),
     }
 
 
@@ -113,6 +113,7 @@ def build(data, ref, body, sid, spread_bps, cap_pct, origin, frozen_on=None, ret
             "returns": returns,
             "stoxx600": pick(data["stoxx600"]),
             "stoxx600Tr": pick(data["stoxx600Tr"]),
+            "benchmark": pick(data["benchmark"]),
             "riskFree": pick(data["riskFree"]),
             "attribution": s["attribution"],
         },

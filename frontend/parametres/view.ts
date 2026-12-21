@@ -96,6 +96,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
               ${select("momentumDefinition", "Mesure du momentum", options(grid, "momentumDefinition"), state.momentumDefinition, (v) => labelOf(MOM_LABELS, String(v)))}
               ${select("weighting", "Pondération dans une jambe", options(grid, "weighting"), state.weighting, (v) => WEIGHTING_LABELS[String(v)] ?? String(v))}
               ${select("minHoldMonths", "Détention minimale", options(grid, "minHoldMonths"), state.minHoldMonths, (v) => Number(v) ? `${v} mois` : "aucune")}
+              ${state.shortCapPct === undefined ? "" : select("shortCapPct", "Plafond par titre de la jambe short", options(grid, "shortCapPct").filter((v): v is number => v !== undefined), state.shortCapPct, (v) => `${v} %`)}
               ${select("riskReduction", "Réduction du risque", grid.dimensions.riskReductions.map((_, i) => i), state.riskReduction, (v) => grid.dimensions.riskReductions[Number(v)]!)}
               <label class="control"><span>Spread bid-ask <output id="spread-out"></output></span>
                 <input id="spreadBps" type="range" min="0" max="10" step="0.5" value="${state.spreadBps}">
@@ -295,8 +296,9 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
   }
 
   function syncForm() {
-    ;(["volDefinition", "momentumDefinition", "weighting", "minHoldMonths", "riskReduction", "capPct"] as const).forEach((k) => {
-      $<HTMLSelectElement>(`#${k}`).value = String(state[k])
+    ;(["volDefinition", "momentumDefinition", "weighting", "minHoldMonths", "riskReduction", "capPct", "shortCapPct"] as const).forEach((k) => {
+      const el = content.querySelector<HTMLSelectElement>(`#${k}`)
+      if (el) el.value = String(state[k])
     })
     $<HTMLInputElement>("#lowRisk").value = String(state.lowRisk)
     $<HTMLInputElement>("#dividendYield").value = String(state.dividendYield)
@@ -325,10 +327,10 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
   }
 
   // Événements du formulaire.
-  ;(["volDefinition", "momentumDefinition", "weighting", "minHoldMonths", "riskReduction", "capPct"] as const).forEach((k) => {
-    $<HTMLSelectElement>(`#${k}`).addEventListener("change", (e) => {
+  ;(["volDefinition", "momentumDefinition", "weighting", "minHoldMonths", "riskReduction", "capPct", "shortCapPct"] as const).forEach((k) => {
+    content.querySelector<HTMLSelectElement>(`#${k}`)?.addEventListener("change", (e) => {
       const v = (e.target as HTMLSelectElement).value
-      if (k === "minHoldMonths" || k === "riskReduction" || k === "capPct") state[k] = Number(v)
+      if (k === "minHoldMonths" || k === "riskReduction" || k === "capPct" || k === "shortCapPct") state[k] = Number(v)
       else state[k] = v
       update()
     })

@@ -127,23 +127,24 @@ test("grille réelle : A et B du notebook retrouvés, paramètres de la fiche", 
   assert.equal(g.candidates.key.length, n)
   assert.equal(new Set(g.candidates.key).size, n)
   // Clés de backend/API.md (issue #16).
-  assert.equal(g.candidates.key[g.selected.A], "beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.none")
-  assert.equal(g.candidates.key[g.selected.B], "beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.vt6")
+  assert.equal(g.candidates.key[g.selected.A], "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4")
+  assert.equal(g.candidates.key[g.selected.B], "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.vt10_cb4")
   assert.equal(n, g.dimensions.structures.length * g.dimensions.weights.length * g.dimensions.riskReductions.length)
   assert.equal(pickA(g), g.selected.A)
   assert.equal(pickB(g), g.selected.B)
   const a = choiceOf(g, g.selected.A), b = choiceOf(g, g.selected.B)
-  assert.deepEqual(g.dimensions.weights[a.weights], { lowRisk: 20, dividendYield: 35, momentum: 45 })
+  assert.deepEqual(g.dimensions.weights[a.weights], { lowRisk: 25, dividendYield: 30, momentum: 45 })
   assert.equal(g.dimensions.structures[a.structure]!.volDefinition, "bêta")
-  assert.equal(g.dimensions.riskReductions[a.riskReduction], "aucune")
+  assert.equal(g.dimensions.structures[a.structure]!.shortCapPct, 10)
+  assert.equal(g.dimensions.riskReductions[a.riskReduction], "coupe-circuit 4%")
   assert.equal(b.structure, a.structure)
   assert.equal(b.weights, a.weights)
-  assert.match(g.dimensions.riskReductions[b.riskReduction]!, /vol cible 6/)
-  // Approximation mensuelle du notebook (section 24) ; la fiche cite le moteur exact (1,03 et 1,07).
-  close(g.candidates.sharpe[g.selected.A]!, 1.007, 0.0005)
-  close(g.candidates.sharpe[g.selected.B]!, 1.048, 0.0005)
-  close(g.walkForward.A.sharpe, 0.4, 0.005)
-  close(g.walkForward.B.sharpe, 0.44, 0.005)
+  assert.match(g.dimensions.riskReductions[b.riskReduction]!, /vol cible 10% \+ coupe-circuit 4%/)
+  // Approximation mensuelle du notebook (section 24) ; moteur exact : 1,11 et 1,15.
+  close(g.candidates.sharpe[g.selected.A]!, 1.11, 0.0005)
+  close(g.candidates.sharpe[g.selected.B]!, 1.154, 0.0005)
+  close(g.walkForward.A.sharpe, 0.376, 0.005)
+  close(g.walkForward.B.sharpe, 0.42, 0.005)
 })
 
 test("plafond par titre : chiffres exacts pour A et B seulement", () => {
@@ -164,7 +165,7 @@ test("plafond par titre : chiffres exacts pour A et B seulement", () => {
   assert.ok(availableAtCap(g, 0, 10))
 })
 
-test("grille réelle : moteur quotidien exact au plafond de 10 % = fiche (1,03 / 1,07)", (t) => {
+test("grille réelle : moteur quotidien exact au plafond de 10 % (1,11 / 1,15)", (t) => {
   let g: GridResponse
   try {
     g = JSON.parse(readFileSync(new URL("../../long_short_stoxx600/resultats/grille_v3.json", import.meta.url), "utf8")) as GridResponse
@@ -175,10 +176,10 @@ test("grille réelle : moteur quotidien exact au plafond de 10 % = fiche (1,03 /
   assert.ok(g.dailyExact, "bloc dailyExact absent : lancer export_plafonds_v3.py")
   assert.equal(g.dailyExact.referenceCapPct, g.rules.maxWeightPct)
   for (const id of ["A", "B"] as const) assert.equal(g.dailyExact.stats[id].length, g.dailyExact.capsPct.length)
-  close(exactStats(g, g.selected.A, 10)!.sharpe, 1.03, 0.005)
-  close(exactStats(g, g.selected.B, 10)!.sharpe, 1.07, 0.005)
-  // Turnover de la fiche, p. 6 : 29,4 et 13,1 × capital par an.
-  close(exactStats(g, g.selected.A, 10)!.turnover, 29.4, 0.05)
-  close(exactStats(g, g.selected.B, 10)!.turnover, 13.1, 0.05)
+  close(exactStats(g, g.selected.A, 10)!.sharpe, 1.111, 0.005)
+  close(exactStats(g, g.selected.B, 10)!.sharpe, 1.147, 0.005)
+  // Turnover des jambes (notebook §26) : 27,8 et 19,9 × capital par an.
+  close(exactStats(g, g.selected.A, 10)!.turnover, 27.78, 0.05)
+  close(exactStats(g, g.selected.B, 10)!.turnover, 19.86, 0.05)
 })
 
