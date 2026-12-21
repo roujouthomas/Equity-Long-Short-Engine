@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-python@v5 # étiquette : SHA à épingler comme les autres workflows
         with:
           python-version: "3.12"
-      - run: python -m pip install numpy pandas matplotlib
+      - run: python -m pip install numpy pandas matplotlib ipython jinja2
       - name: Décompresser les données
         run: cd long_short_stoxx600/data/stoxx600_extraction && gunzip -k *.csv.gz
       - name: Grille (approximation mensuelle) et choix de A et B
