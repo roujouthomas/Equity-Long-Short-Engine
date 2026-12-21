@@ -48,7 +48,7 @@ Source : notebook v3 relancé sur `data/stoxx600_extraction/` avec et sans la co
 | Frais / turnover | 2,07 %/an / 27,8 | 1,49 %/an / 19,9 |
 | Validation glissante | 0,38 (0,40) | 0,42 (0,44) |
 
-Le plafond short n'apporte rien : un saut d'un jour (Abivax, +864 % en juillet 2025) n'est rogné qu'après coup. Le coupe-circuit réduit le pire mois et le drawdown, mais pas le Sharpe hors échantillon. Critère robuste (meilleur des deux demi-périodes) : `vol1y_beta1y.mom12_1.ivol.h3.w30-35-35.vt10_cb4`, Sharpe 0,93, 1,03 puis 0,83 (A : 1,67 puis 0,63).
+Le plafond short n'apporte rien : un saut d'un jour (Abivax, +864 % en juillet 2025) n'est rogné qu'après coup. Le coupe-circuit réduit le pire mois et le drawdown, mais pas le Sharpe hors échantillon. Critère robuste (meilleur des deux demi-périodes) : `vol1y_beta1y.mom12_1.ivol.h3.w30-35-35.vt10_cb4`, Sharpe 0,93, 1,03 puis 0,83 (A : 1,67 puis 0,63). Analyse détaillée, validation glissante de quatre règles de choix et pertinence des critères : [analyse_grille_2026-12-21.md](analyse_grille_2026-12-21.md).
 
 ## Conventions
 

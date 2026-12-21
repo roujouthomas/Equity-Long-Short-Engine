@@ -1,0 +1,81 @@
+candidats: 28728 x 24 règles = 689472
+
+== 1. Grilles emboîtées : en échantillon (2011-2026) et validation glissante (2016-2026)
+ancienne (plafond 10 %, sans coupe-circuit)   A: Sharpe en échantillon 1.028 | dd -0.305 | WF 0.402 | bêta | 12-1 & retour 1m | invvol | h3 | w25/25/50 | short 10% | aucune
+ancienne (plafond 10 %, sans coupe-circuit)   B: Sharpe en échantillon 1.088 | dd -0.128 | WF 0.472 | bêta | 12-1 & retour 1m | invvol | h0 | w20/35/45 | short 10% | vol cible 6%
++ plafond short                               A: Sharpe en échantillon 1.029 | dd -0.308 | WF 0.402 | bêta | 12-1 & retour 1m | equal | h3 | w15/45/40 | short 6% | aucune
++ plafond short                               B: Sharpe en échantillon 1.099 | dd -0.118 | WF 0.455 | bêta | 12-1 & retour 1m | equal | h3 | w15/45/40 | short 6% | vol cible 6%
++ coupe-circuit                               A: Sharpe en échantillon 1.110 | dd -0.211 | WF 0.376 | bêta | 12-1 & retour 1m | invvol | h0 | w25/30/45 | short 10% | coupe-circuit 4%
++ coupe-circuit                               B: Sharpe en échantillon 1.154 | dd -0.152 | WF 0.418 | bêta | 12-1 & retour 1m | invvol | h0 | w25/30/45 | short 10% | vol cible 10% + coupe-circuit 4%
+complète                                      A: Sharpe en échantillon 1.110 | dd -0.211 | WF 0.376 | bêta | 12-1 & retour 1m | invvol | h0 | w25/30/45 | short 10% | coupe-circuit 4%
+complète                                      B: Sharpe en échantillon 1.154 | dd -0.152 | WF 0.420 | bêta | 12-1 & retour 1m | invvol | h0 | w25/30/45 | short 10% | vol cible 10% + coupe-circuit 4%
+
+== 2. Apport de chaque critère (A : pas de règle de risque ; plafond 10 % ; bêta toléré) : meilleur Sharpe / médiane en échantillon, WF si on fixe la valeur
+vol     126d               meilleur 0.46 | médiane 0.30 | WF 0.08
+vol     1y                 meilleur 0.49 | médiane 0.30 | WF 0.02
+vol     1y+bêta            meilleur 0.88 | médiane 0.48 | WF 0.27
+vol     60d+1y             meilleur 0.47 | médiane 0.32 | WF 0.13
+vol     baissière          meilleur 0.37 | médiane 0.35 | WF 0.22
+vol     base               meilleur 0.50 | médiane 0.34 | WF 0.19
+vol     bêta               meilleur 1.03 | médiane 0.65 | WF 0.40
+mom     12-1               meilleur 0.80 | médiane 0.48 | WF 0.18
+mom     12-1 & retour 1m   meilleur 1.03 | médiane 0.45 | WF 0.40
+mom     3m                 meilleur 0.60 | médiane 0.29 | WF 0.23
+mom     6m                 meilleur 0.83 | médiane 0.37 | WF 0.55
+mom     6m+12-1            meilleur 0.85 | médiane 0.45 | WF 0.52
+mom     base               meilleur 0.36 | médiane 0.24 | WF 0.09
+scheme  equal              meilleur 0.97 | médiane 0.40 | WF 0.38
+scheme  invvol             meilleur 1.03 | médiane 0.37 | WF 0.38
+hold    0                  meilleur 1.01 | médiane 0.38 | WF 0.58
+hold    3                  meilleur 1.03 | médiane 0.38 | WF 0.39
+poids des piliers (moyenne du Sharpe des candidats bêta+12-1&retour, ivol, h0, selon le poids)
+  faible risque {0.1: 0.78, 0.15: 0.85, 0.2: 0.91, 0.25: 0.89, 0.3: 0.85, 0.35: 0.81, 0.4: 0.78, 0.45: 0.72, 0.5: 0.68}
+  dividende {0.1: 0.75, 0.15: 0.81, 0.2: 0.85, 0.25: 0.88, 0.3: 0.87, 0.35: 0.79, 0.4: 0.78, 0.45: 0.77, 0.5: 0.73}
+  momentum {0.1: 0.59, 0.15: 0.65, 0.2: 0.71, 0.25: 0.76, 0.3: 0.78, 0.35: 0.83, 0.4: 0.87, 0.45: 0.87, 0.5: 0.89}
+règles de risque (A et B : meilleure structure, bêta toléré) : Sharpe / max DD
+  aucune                              1.03 | -0.308
+  vol cible 6%                        1.10 | -0.118
+  vol cible 8%                        1.08 | -0.158
+  vol cible 10%                       1.05 | -0.198
+  drawdown 3%-10%                     1.00 | -0.189
+  drawdown 5%-15%                     0.93 | -0.254
+  coupe-circuit 4%                    1.11 | -0.211
+  vol cible 6% + coupe-circuit 4%     1.09 | -0.130
+  vol cible 8% + coupe-circuit 4%     1.15 | -0.130
+  vol cible 10% + coupe-circuit 4%    1.15 | -0.152
+  drawdown 3%-10% + coupe-circuit 4%  1.11 | -0.139
+  drawdown 5%-15% + coupe-circuit 4%  1.03 | -0.190
+  coupe-circuit 6%                    1.07 | -0.212
+  vol cible 6% + coupe-circuit 6%     1.10 | -0.118
+  vol cible 8% + coupe-circuit 6%     1.07 | -0.174
+  vol cible 10% + coupe-circuit 6%    1.13 | -0.161
+  drawdown 3%-10% + coupe-circuit 6%  1.12 | -0.139
+  drawdown 5%-15% + coupe-circuit 6%  1.10 | -0.171
+  coupe-circuit 8%                    1.02 | -0.253
+  vol cible 6% + coupe-circuit 8%     1.10 | -0.118
+  vol cible 8% + coupe-circuit 8%     1.08 | -0.158
+  vol cible 10% + coupe-circuit 8%    1.04 | -0.198
+  drawdown 3%-10% + coupe-circuit 8%  1.00 | -0.188
+  drawdown 5%-15% + coupe-circuit 8%  1.01 | -0.191
+
+== 3. Règles de choix évaluées en validation glissante (2016-2026, réapprentissage annuel)
+A sharpe   WF Sharpe 0.376 | rdt 0.067 | max DD -0.429 | choix 2026 : bêta | 12-1 & retour 1m | invvol | h3 | w35/25/40 | short 10% | coupe-circuit 4%
+A moitiés  WF Sharpe 0.676 | rdt 0.124 | max DD -0.330 | choix 2026 : 1y+bêta | 12-1 & retour 1m | invvol | h3 | w20/50/30 | short 7% | coupe-circuit 6%
+A plateau  WF Sharpe 0.371 | rdt 0.064 | max DD -0.376 | choix 2026 : bêta | 12-1 & retour 1m | invvol | h0 | w25/25/50 | short 10% | coupe-circuit 4%
+A récent   WF Sharpe 0.250 | rdt 0.038 | max DD -0.457 | choix 2026 : 126d | 6m+12-1 | invvol | h3 | w50/40/10 | short 10% | coupe-circuit 4%
+B sharpe   WF Sharpe 0.420 | rdt 0.051 | max DD -0.146 | choix 2026 : bêta | 12-1 & retour 1m | invvol | h0 | w25/30/45 | short 10% | drawdown 3%-10% + coupe-circuit 6%
+B moitiés  WF Sharpe 0.500 | rdt 0.062 | max DD -0.138 | choix 2026 : bêta | 12-1 & retour 1m | invvol | h3 | w30/50/20 | short 10% | vol cible 6% + coupe-circuit 6%
+B plateau  WF Sharpe 0.351 | rdt 0.041 | max DD -0.169 | choix 2026 : bêta | 12-1 & retour 1m | invvol | h0 | w25/25/50 | short 10% | vol cible 8% + coupe-circuit 4%
+B récent   WF Sharpe 0.355 | rdt 0.047 | max DD -0.138 | choix 2026 : 1y+bêta | 3m | equal | h3 | w10/50/40 | short 7% | vol cible 6% + coupe-circuit 4%
+
+== 4. Candidats fixés a priori (aucune optimisation) : Sharpe 2011-2026 et 2016-2026
+bêta, 12-1, égal, 35/30/35, aucune                 2011-26 0.82 | 2016-26 0.49 | dd -0.431 | bêta -0.16
+bêta, 12-1&retour, ivol, 35/30/35, aucune          2011-26 0.87 | 2016-26 0.60 | dd -0.355 | bêta -0.11
+bêta, 12-1&retour, ivol, 35/30/35, vt10+cb4        2011-26 0.99 | 2016-26 0.71 | dd -0.131 | bêta -0.04
+base (vol30j+1an), base (15j+3m), égal, 35/30/35   2011-26 0.11 | 2016-26 0.00 | dd -0.511 | bêta -0.29
+
+== 5. A et B choisies par la règle « moitiés » sur tout l'historique
+A vol1y_beta1y.mom12_1_rev1m.ivol.h3.w15-50-35.cb6.s6 | sharpe 0.881 halves 1.01/0.75 dd -0.189 beta -0.097 | 2018-12-31
+   1y+bêta | 12-1 & retour 1m | invvol | h3 | w15/50/35 | short 6% | coupe-circuit 6%
+B vol1y_beta1y.mom12_1.ivol.h3.w30-35-35.vt10_cb4 | sharpe 0.932 halves 1.03/0.83 dd -0.140 beta -0.085 | 2018-12-31
+   1y+bêta | 12-1 | invvol | h3 | w30/35/35 | short 10% | vol cible 10% + coupe-circuit 4%
