@@ -12,6 +12,7 @@ import { attachReadout, barChart, lineChart, type LineSeries } from "./charts.ts
 export const UNIVERSE_LABEL = "Univers actuel équipondéré (biaisé par le survivant)"
 const STOXX_TR_LABEL = "STOXX 600 (dividendes réinvestis, ETF)"
 const STOXX_PRICE_LABEL = "STOXX 600 (indice de prix)"
+const BENCH_LABEL = "Indice maison (titres actuels du STOXX 600, cap. 2010)"
 const PRERECORDED_MESSAGE = "scénario préenregistré, recalcul disponible en local seulement"
 // Le dividende de l’indice demande le notionnel de couverture du moteur (issue #7) : l’API renvoie 400 sinon.
 const INDEX_DIV_LOCKED = true
@@ -68,6 +69,7 @@ function frozenParams(strategies: StrategySummary[]) {
     ["Rebalancement", (s) => escape(s.params.rebalancing)],
     ["Neutralité bêta", (s) => escape(s.params.hedge)],
     ["Cible de volatilité", (s) => s.params.volTargetPct === null ? "aucune" : `${num(s.params.volTargetPct, 0)} %/an`],
+    ["Coupe-circuit", (s) => s.params.circuitBreakerPct == null ? "aucun" : `exposition ÷ 2 après un mois sous −${num(s.params.circuitBreakerPct, 0)} %`],
   ]
   return `<div class="table-scroll" tabindex="0" role="region" aria-label="Paramètres figés">
     <table class="params-table"><thead><tr><th scope="col">Paramètre figé</th>${strategies.map((s) => `<th scope="col">${s.id}</th>`).join("")}</tr></thead>
@@ -209,8 +211,9 @@ function mount(content: HTMLElement, loaded: Loaded) {
     const axis = [previousMonth(s.months[0]!), ...s.months]
     const value = baseValue(returns)
     // Même base que les stratégies (dividendes compris) ; indice de prix seulement si l’API ne donne pas l’ETF.
-    const market = s.stoxx600Tr ?? s.stoxx600
-    const STOXX_LABEL = s.stoxx600Tr ? STOXX_TR_LABEL : STOXX_PRICE_LABEL
+    // Indice maison : mêmes titres (biais du survivant) ; à défaut l'ETF, puis l'indice de prix.
+    const market = s.benchmark ?? s.stoxx600Tr ?? s.stoxx600
+    const STOXX_LABEL = s.benchmark ? BENCH_LABEL : s.stoxx600Tr ? STOXX_TR_LABEL : STOXX_PRICE_LABEL
     const index = baseValue(market)
     const uni = universeAligned(axis)
     const uniNote = universe.available ? undefined : "non disponible : série pas encore livrée"
@@ -279,10 +282,10 @@ function mount(content: HTMLElement, loaded: Loaded) {
     const betaFigure = content.querySelector<HTMLElement>("#beta-figure")!
     const lastBeta = beta.at(-1)
     betaFigure.innerHTML = `
-      <header class="panel-header"><h2>Bêta glissant sur 36 mois contre le STOXX 600</h2><p class="unit">sans unité · bande = cible ±0,10</p></header>
+      <header class="panel-header"><h2>Bêta glissant sur 36 mois contre ${escape(STOXX_LABEL)}</h2><p class="unit">sans unité · bande = cible ±0,10</p></header>
       ${legend([{ label: name, tone }, { label: "Cible ±0,10", tone: "band-key" }])}
       <p class="readout" aria-hidden="true">Dernier : ${lastBeta == null ? "—" : num(lastBeta)} · ${beta.filter((b) => b !== null && Math.abs(b) <= 0.1).length} mois sur ${beta.filter((b) => b !== null).length} dans la bande</p>
-      ${lineChart({ width, height: narrow ? 180 : 210, months: s.months, series: betaSeries, band: [-0.1, 0.1], zero: true, domain: [-0.5, 0.5], format: (v) => num(v, 1),
+      ${lineChart({ width, height: narrow ? 180 : 210, months: s.months, series: betaSeries, band: [-0.1, 0.1], zero: true, domain: [-0.6, 0.6], format: (v) => num(v, 1),
         label: `Bêta glissant 36 mois de ${name}, dernier ${lastBeta == null ? "non disponible" : num(lastBeta)}` })}
       ${provenance(s.source, "bêta = cov(excès de rendement, excès du STOXX 600) ÷ var(excès du STOXX 600) sur 36 mois, excès sur ESTER", demo)}`
     attachReadout(betaFigure, s.months, betaSeries, (v) => num(v))
@@ -318,11 +321,11 @@ function mount(content: HTMLElement, loaded: Loaded) {
     content.querySelector("#limits")!.innerHTML = `
       <details ${matchMedia("(max-width: 880px)").matches ? "" : "open"} class="limits-box">
         <summary><h2 id="limits-title">Limites</h2>
-          <span class="limits-short">Sharpe en validation glissante ${num(wf("A") ?? 0.4)} (A) et ${num(wf("B") ?? 0.44)} (B) · biais du survivant · A −24,5 % en juillet 2025 sur un seul titre</span></summary>
+          <span class="limits-short">Sharpe en validation glissante ${num(wf("A") ?? 0.38)} (A) et ${num(wf("B") ?? 0.42)} (B) · biais du survivant, comme l’indice maison · A −13,2 % en juillet 2025, surtout un titre shorté</span></summary>
         <ul>
-          <li><strong>Chiffres en échantillon optimistes.</strong> Les paramètres ont été choisis sur l’historique qui les évalue. En validation glissante : Sharpe ${num(wf("A") ?? 0.4)} pour A et ${num(wf("B") ?? 0.44)} pour B.</li>
-          <li><strong>Biais du survivant.</strong> L’univers est l’ensemble des titres actuels du STOXX 600.</li>
-          <li><strong>Un seul titre.</strong> Le pire mois de A (−24,5 % en juillet 2025) vient d’un seul titre shorté.</li>
+          <li><strong>Chiffres en échantillon optimistes.</strong> Les paramètres ont été choisis sur l’historique qui les évalue. En validation glissante : Sharpe ${num(wf("A") ?? 0.38)} pour A et ${num(wf("B") ?? 0.42)} pour B.</li>
+          <li><strong>Biais du survivant.</strong> L’univers est l’ensemble des titres actuels du STOXX 600. La référence est l’indice maison, construit sur les mêmes titres (capitalisation reconstituée depuis 2010), pour comparer à biais égal.</li>
+          <li><strong>Un seul titre.</strong> Le pire mois de A (−13,2 % en juillet 2025) vient surtout d’un titre shorté (Abivax, +864 % sur le mois). Le coupe-circuit avait déjà divisé l’exposition par deux après la perte de juin ; sans lui, la perte était de −24,5 %.</li>
         </ul>
         <h3>Limites renvoyées par l’API</h3>
         ${apiLimits.length ? `<ul>${apiLimits.map((l) => `<li>${escape(l)}</li>`).join("")}</ul>`

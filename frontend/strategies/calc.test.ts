@@ -66,28 +66,29 @@ test("sur rets_v3.csv, les calculs retrouvent les chiffres du moteur", () => {
   assert.equal(data.months.length, 191)
   assert.equal(data.months[0], "2011-01")
   assert.equal(data.months.at(-1), "2026-11")
-  // Valeurs finales du graphique 1 : 1 488, 387 et 345 (dividendes réinvestis) ; indice de prix : 232.
-  close(baseValue(data.A).at(-1)!, 1488, 1)
-  close(baseValue(data.B).at(-1)!, 387, 1)
+  // Valeurs finales (grille du 21 décembre 2026) : 1 319, 720, indice maison 330, ETF 345 (dividendes réinvestis) ; indice de prix : 232.
+  close(baseValue(data.A).at(-1)!, 1319, 1)
+  close(baseValue(data.B).at(-1)!, 719.5, 1)
+  close(baseValue(data.BENCH!).at(-1)!, 330.2, 0.5)
   close(baseValue(data.STOXX600).at(-1)!, 345, 1)
   close(baseValue(data.STOXX600_PRIX).at(-1)!, 232, 1)
-  // Résumé : drawdown −28,8 % (A) et −13,5 % (B), rendement 18,5 % et 8,9 %/an, Sharpe 1,03 et 1,07.
-  close(maxDrawdown(baseValue(data.A)), -0.288, 0.001)
-  close(maxDrawdown(baseValue(data.B)), -0.135, 0.001)
-  close(annualisedReturn(data.A), 0.185, 0.001)
-  close(annualisedReturn(data.B), 0.0887, 0.001)
-  close(sharpe(data.A, data.RF), 1.032, 0.005)
-  close(sharpe(data.B, data.RF), 1.069, 0.005)
-  // A : 2020 −7,2 %, 2025 −8,0 % ; B : 2020 −1,8 %.
+  // Résumé : drawdown −21,6 % (A) et −15,7 % (B), rendement 17,6 % et 13,2 %/an, Sharpe 1,11 et 1,15.
+  close(maxDrawdown(baseValue(data.A)), -0.216, 0.001)
+  close(maxDrawdown(baseValue(data.B)), -0.157, 0.001)
+  close(annualisedReturn(data.A), 0.176, 0.001)
+  close(annualisedReturn(data.B), 0.132, 0.001)
+  close(sharpe(data.A, data.RF), 1.111, 0.005)
+  close(sharpe(data.B, data.RF), 1.147, 0.005)
+  // A : 2020 +1,5 %, 2022 −6,2 % ; B : 2023 −5,1 %.
   const yearsA = calendarYearReturns(data.months, data.A)
-  close(yearsA.find((y) => y.year === 2020)!.value, -0.072, 0.0005)
-  close(yearsA.find((y) => y.year === 2025)!.value, -0.08, 0.0005)
+  close(yearsA.find((y) => y.year === 2020)!.value, 0.0145, 0.0005)
+  close(yearsA.find((y) => y.year === 2022)!.value, -0.0616, 0.0005)
   assert.equal(yearsA.find((y) => y.year === 2026)!.months, 11)
-  close(calendarYearReturns(data.months, data.B).find((y) => y.year === 2020)!.value, -0.018, 0.0005)
-  // Pire mois de A : juillet 2025, −24,5 %.
-  close(data.A[data.months.indexOf("2025-07")]!, -0.2445, 0.0005)
-  // Bêta 36 mois : premier point en décembre 2013, dans [−0,5 ; 0,5] comme le graphique 2.
-  const beta = rollingBeta(data.A, data.STOXX600, data.RF)
+  close(calendarYearReturns(data.months, data.B).find((y) => y.year === 2023)!.value, -0.0505, 0.0005)
+  // Pire mois de A : juillet 2025, −13,2 % (−24,5 % avant le coupe-circuit).
+  close(data.A[data.months.indexOf("2025-07")]!, -0.1325, 0.0005)
+  // Bêta 36 mois contre l'indice maison : premier point en décembre 2013, dans [−0,6 ; 0,6] comme le graphique (minimum −0,52 en 2014).
+  const beta = rollingBeta(data.A, data.BENCH!, data.RF)
   assert.equal(data.months[beta.findIndex((b) => b !== null)], "2013-12")
-  assert.ok(beta.every((b) => b === null || Math.abs(b) < 0.5))
+  assert.ok(beta.every((b) => b === null || Math.abs(b) < 0.6))
 })

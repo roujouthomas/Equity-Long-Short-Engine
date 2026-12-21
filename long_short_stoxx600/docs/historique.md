@@ -31,6 +31,25 @@ Source : notebook v3 relancé sur `data/stoxx600_extraction/` avec et sans la co
 
 **La fiche PDF du 13 décembre est antérieure** : ses performances sont périmées. Ses frais et son turnover restent valables à l'arrondi près. Dans ce document, « relance » désigne le notebook v3 relancé avec la correction.
 
+## Grille du 21 décembre 2026 : indice maison, plafond short et coupe-circuit
+
+**Indice de référence.** La comparaison et le bêta se font contre un indice « maison » : les 600 titres actuels du STOXX 600, pondérés par une capitalisation reconstituée (capitalisation actuelle × cours / dernier cours, change compris), achat-conservation depuis 2010, entrée des titres le mois de leur cotation. Il a le même biais du survivant que la stratégie. La capitalisation reconstituée est bornée à 5 fois la capitalisation actuelle (titres recapitalisés : Monte dei Paschi pesait sinon 95 % de l'indice). 7,8 %/an de 2011 à 2026, contre 8,1 % pour l'ETF. La couverture reste le future STOXX 600 : contre l'indice maison, le bêta réalisé résiduel est d'environ −0,1 (−0,19 en médiane sur la grille).
+
+**Deux nouveaux axes de grille.** Plafond de la jambe short (10, 7 ou 6 % par titre, rogné chaque jour avec les cours quotidiens, y compris dans l'approximation mensuelle) et coupe-circuit (exposition × 0,5 le mois qui suit une perte de plus de 4, 6 ou 8 %, puis +0,25 par mois), seul ou ajouté aux règles existantes. 28 728 candidats × 24 règles. A peut prendre le coupe-circuit seul ; B toutes les règles.
+
+| Moteur quotidien exact, 4 bps | A | B |
+| --- | --- | --- |
+| Clé | `beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4` | `….vt10_cb4` |
+| Sharpe | 1,11 (1,03 avant) | 1,15 (1,07) |
+| Rendement / vol | 17,6 % / 15,2 % | 13,2 % / 10,8 % |
+| Max drawdown | −21,6 % (−28,8 %) | −15,7 % (−13,5 %) |
+| Pire mois (juillet 2025) | −13,2 % (−24,5 %) | −9,5 % (−11,1 %) |
+| Bêta (indice maison) | −0,09 | −0,07 |
+| Frais / turnover | 2,07 %/an / 27,8 | 1,49 %/an / 19,9 |
+| Validation glissante | 0,38 (0,40) | 0,42 (0,44) |
+
+Le plafond short n'apporte rien : un saut d'un jour (Abivax, +864 % en juillet 2025) n'est rogné qu'après coup. Le coupe-circuit réduit le pire mois et le drawdown, mais pas le Sharpe hors échantillon. Critère robuste (meilleur des deux demi-périodes) : `vol1y_beta1y.mom12_1.ivol.h3.w30-35-35.vt10_cb4`, Sharpe 0,93, 1,03 puis 0,83 (A : 1,67 puis 0,63). Analyse détaillée, validation glissante de quatre règles de choix et pertinence des critères : [analyse_grille_2026-12-21.md](analyse_grille_2026-12-21.md).
+
 ## Conventions
 
 - **Sources.** « notebook v3, §N » renvoie à la section numérotée N de `notebooks/long_short_engine_v3.ipynb` (titre markdown « ## N. … »). « fiche, p. N » renvoie à la page N de `fiche/Fiches descriptives des stratégies long short bêta-neutres STOXX 600.pdf` (datée du 13 décembre 2026). « rets_v3.csv » renvoie à `resultats/rets_v3.csv`.

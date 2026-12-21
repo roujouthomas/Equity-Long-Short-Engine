@@ -16,6 +16,7 @@ export const CLIENT_ROUTE = "client"
 
 const STOXX_TR_LABEL = "STOXX 600 dividendes réinvestis (ETF)"
 const STOXX_PRICE_LABEL = "STOXX 600 indice de prix"
+const BENCH_LABEL = "Indice maison (titres actuels du STOXX 600, cap. 2010)"
 
 const decimal = (digits: number) => new Intl.NumberFormat("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits })
 const fmt = { 0: decimal(0), 1: decimal(1), 2: decimal(2) }
@@ -169,8 +170,8 @@ function report(
   reco: ReturnType<typeof recommend>, id: StrategyId,
 ) {
   const ser = loaded.series[id]
-  const market = ser.stoxx600Tr ?? ser.stoxx600
-  const marketLabel = ser.stoxx600Tr ? STOXX_TR_LABEL : STOXX_PRICE_LABEL
+  const market = ser.benchmark ?? ser.stoxx600Tr ?? ser.stoxx600
+  const marketLabel = ser.benchmark ? BENCH_LABEL : ser.stoxx600Tr ? STOXX_TR_LABEL : STOXX_PRICE_LABEL
   const st = stats[id]
   const m = reportStats(market, ser.riskFree)
   const first = ser.months[0]!, last = ser.months.at(-1)!
@@ -216,7 +217,7 @@ function report(
 
     <section class="report-section">
       <h2>2. La stratégie</h2>
-      <p>Le portefeuille achète ${p.longCount} titres et vend à découvert ${p.shortCount} titres du STOXX 600, classés par un score mêlant faible risque, rendement du dividende et momentum. Un future sur l’indice neutralise le bêta : la performance dépend de l’écart entre titres achetés et vendus, peu du marché.${p.volTargetPct !== null ? ` L’exposition est réduite quand la volatilité dépasse ${num(p.volTargetPct, 0)} %/an.` : ""}</p>
+      <p>Le portefeuille achète ${p.longCount} titres et vend à découvert ${p.shortCount} titres du STOXX 600, classés par un score mêlant faible risque, rendement du dividende et momentum. Un future sur l’indice neutralise le bêta : la performance dépend de l’écart entre titres achetés et vendus, peu du marché.${p.volTargetPct !== null ? ` L’exposition est réduite quand la volatilité dépasse ${num(p.volTargetPct, 0)} %/an.` : ""}${p.circuitBreakerPct != null ? ` Après un mois de perte supérieure à ${num(p.circuitBreakerPct, 0)} %, l’exposition est divisée par deux, puis remonte en quelques mois.` : ""}</p>
       <table class="report-table"><tbody>
         ${row("Poids des piliers (faible risque / dividende / momentum)", `${p.pillarWeights.lowRisk} / ${p.pillarWeights.dividendYield} / ${p.pillarWeights.momentum} %`)}
         ${row("Jambes", `${p.longCount} longs / ${p.shortCount} shorts`)}

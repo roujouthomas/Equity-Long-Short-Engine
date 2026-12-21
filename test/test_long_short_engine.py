@@ -49,11 +49,11 @@ TOL_RETS_V3 = 5e-6 + 1e-12
 TOL_ATTRIBUTION = 1e-9
 
 # Moteur en euros (convert_to_eur=True, issue #17), sur les données versionnées. Instantané pris le
-# 15 décembre 2026 avec ce module, dividende de l'indice corrigé (issue #18), identique au bit près au notebook réglé sur CONVERT_TO_EUR = True
+# 21 décembre 2026 avec ce module (A et B de la grille avec indice maison, plafond short et coupe-circuit), identique au bit près au notebook réglé sur CONVERT_TO_EUR = True
 # (voir ModuleIdentiqueAuNotebook). Ces chiffres ne sont pas ceux de la fiche, qui est en devise locale.
 INSTANTANE_EUR = {
-    "A": {"sharpe": 0.95345, "ret": 0.172736, "vol": 0.178796, "maxdd": -0.293036, "beta": -0.027058, "frais": 2.228126, "turnover": 29.427017},
-    "B": {"sharpe": 0.971012, "ret": 0.081252, "vol": 0.077488, "maxdd": -0.136708, "beta": -0.003453, "frais": 0.949481, "turnover": 12.752182},
+    "A": {"sharpe": 1.041346, "ret": 0.168666, "vol": 0.156338, "maxdd": -0.222405, "beta": -0.060596, "frais": 2.067606, "turnover": 27.771504},
+    "B": {"sharpe": 1.062401, "ret": 0.123119, "vol": 0.109608, "maxdd": -0.185359, "beta": -0.041517, "frais": 1.456368, "turnover": 19.566474},
 }
 
 
@@ -118,13 +118,15 @@ class ModuleReproduitLaFiche(unittest.TestCase):
                 self.assertAlmostEqual(float(100 * np.prod(1 + r)), ref.REFERENCE_VALEUR_FINALE[strat], delta=nr.TOL_VALEUR_FINALE)
         self.assertAlmostEqual(self.res["B"]["meanExposure"], ref.FICHE_EXPOSITION_MOYENNE_B, delta=nr.TOL_EXPOSITION,
                                msg="exposition moyenne de B (facteur de la vol cible), fiche pages 4 et 5")
-        self.assertEqual(self.res["A"]["meanExposure"], 1.0, "A n'a pas de règle de risque (fiche page 3)")
+        # A n'a que le coupe-circuit à 4 % : exposition moyenne 0,93 (notebook §26)
+        self.assertAlmostEqual(self.res["A"]["meanExposure"], 0.925, delta=nr.TOL_EXPOSITION)
 
     def test_rendements_de_rets_v3(self):
         cols = ref.lire_rets_v3()
         mA, mB = self.res["A"]["result"].monthly, self.res["B"]["result"].monthly
         self.assertEqual([d.strftime("%Y-%m") for d in mA.index], cols["date"])
-        series = {"A": mA["ret_total"], "B": mB["ret_total"], "STOXX600": mA["bench"], "RF": mA["rf"], "B_f": mB["f"]}
+        series = {"A": mA["ret_total"], "B": mB["ret_total"], "BENCH": mA["bench"], "STOXX600": mA["hedge_index"], "RF": mA["rf"],
+                  "A_f": mA["f"], "B_f": mB["f"]}
         for nom, s in series.items():
             with self.subTest(colonne=nom):
                 ecart = float(np.max(np.abs(s.values - np.array(cols[nom]))))
@@ -139,7 +141,8 @@ class ModuleReproduitLaFiche(unittest.TestCase):
         j = int(np.argmin(res.sim.contrib[k]))
         self.assertEqual(self.eng.market.tickers[j], "ABVX.PA")
         self.assertLess(res.sim.targets[k][j], 0, "Abivax est dans la jambe short")
-        self.assertLess(res.sim.contrib[k][j], -0.20, "Abivax coûte plus de 20 % du capital à A en juillet 2025")
+        # 14 % du capital avec la grille du 21 décembre 2026 (24,5 % de perte du mois avant le coupe-circuit et les nouveaux poids)
+        self.assertLess(res.sim.contrib[k][j], -0.10, "Abivax coûte plus de 10 % du capital à A en juillet 2025")
 
     def test_attribution_exacte(self):
         for strat, cand, kw in (("A", A, {}), ("B", B, {}), ("A, spread 10 bps", A, {"spread_bps": 10.0})):
@@ -237,10 +240,10 @@ class CouvertureSansDoubleComptage(unittest.TestCase):
         tmp, dossier = _extraire_synthetique()
         try:
             eng = load_engine(dossier)
-            self.assertIn("dividendes réinvestis", eng.market.bench_name)
+            self.assertIn("dividendes réinvestis", eng.market.hedge_name)
             self.assertEqual(eng.hedge.index_div_yield, 0.0)
-            # P&L du future par mois = indice − taux sans risque, sans dividende
-            np.testing.assert_allclose(eng.hedge.hunit, eng.market.bench - eng.market.hold_rf, atol=1e-15)
+            # P&L du future par mois = STOXX 600 (ETF) − taux sans risque, sans dividende ; l'indice maison n'y entre pas
+            np.testing.assert_allclose(eng.hedge.hunit, eng.market.hedge - eng.market.hold_rf, atol=1e-15)
             # indice de prix (pas de benchmark_monthly) : le dividende de la config s'ajoute, 3,5 %/an
             avec = load_engine(dossier, index_div_yield=0.035)
             np.testing.assert_allclose(avec.hedge.hunit - eng.hedge.hunit, 0.035 / 12, atol=1e-15)
@@ -260,11 +263,17 @@ class CouvertureSansDoubleComptage(unittest.TestCase):
 @unittest.skipUnless(NUMPY_PANDAS, MSG_NUMPY)
 class CleDeCandidat(unittest.TestCase):
     def test_cles_de_a_et_b(self):
-        self.assertEqual(A.key, "beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.none")
-        self.assertEqual(B.key, "beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.vt6")
+        self.assertEqual(A.key, "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4")
+        self.assertEqual(B.key, "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.vt10_cb4")
         self.assertEqual(parse_key(A.key), A)
         self.assertEqual(parse_key(B.key), B)
-        self.assertEqual(A.weights, (0.20, 0.35, 0.45))
+        self.assertEqual(A.weights, (0.25, 0.30, 0.45))
+        # plafond short facultatif dans la clé : .s6 ou .s7, absent = 10 %
+        c = parse_key("beta1y.mom12_1_rev1m.eq.h3.w15-45-40.vt6_cb8.s6")
+        self.assertEqual((c.short_cap_pct, c.risk_rule), (6, "vt6_cb8"))
+        self.assertEqual(parse_key(c.key), c)
+        with self.assertRaises(ValueError):
+            parse_key("beta1y.mom12_1_rev1m.eq.h3.w15-45-40.none.s5")
 
     def test_cles_hors_grille(self):
         for cle in ("beta1y.mom12_1_rev1m.ivol.h0.w20-35-45", "inconnu.mom12_1_rev1m.ivol.h0.w20-35-45.none",
@@ -278,3 +287,48 @@ class CleDeCandidat(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(NUMPY_PANDAS, MSG_NUMPY)
+class CritereCoupeCircuitEtPlafondShort(unittest.TestCase):
+    """Grille du 21 décembre 2026 : coupe-circuit mensuel et plafond de la jambe short."""
+
+    def test_coupe_circuit(self):
+        from long_short_stoxx600.engine.risk import make_overlay
+        o = make_overlay("cb4"); o.start(1); f = []
+        for ex in (-0.05, 0.01, 0.01, 0.01, -0.03):
+            f.append(float(o.factor()[0])); o.update(np.array([ex]), np.array([ex]), np.array([f[-1]]))
+        # perte de 5 % > 4 % : exposition × 0,5, puis +0,25 par mois ; une perte de 3 % ne déclenche rien
+        self.assertEqual(f, [1.0, 0.5, 0.75, 1.0, 1.0])
+        self.assertEqual(make_overlay("vt10_cb4").label(), "vol cible 10% + coupe-circuit 4%")
+
+    def test_short_rogne_au_plafond_apres_un_saut(self):
+        from types import SimpleNamespace
+        from long_short_stoxx600.engine.hedge import short_pnl_capped
+        # un titre : +10 % puis +100 % sur deux jours, short de 5 %, plafond 6 %
+        pr = np.array([[0.0], [0.10], [1.0]])
+        mk = SimpleNamespace(T=1, M=1, valid_rows=np.array([True]), ps=np.array([0]), pe=np.array([2]), pr_d=pr,
+                             carry=np.zeros((1, 1)), fxf=None, trv=np.array([[1.1 * 2.0 - 1.0]]))
+        pnl, rogne = short_pnl_capped(mk, np.array([[0.05]]), 0.06)
+        # jour 1 : −0,5 % du capital, poids 5,5 % ; jour 2 : −5,5 % puis rognage de 11 % à 6 % (saut non évité)
+        self.assertAlmostEqual(float(pnl[0]), -0.005 - 0.055, places=6)  # tableaux en float32
+        self.assertAlmostEqual(float(rogne[0]), 0.11 - 0.06, places=6)
+        # plafond jamais atteint : P&L = −poids × rendement du mois
+        pnl, rogne = short_pnl_capped(mk, np.array([[0.02]]), 0.10)
+        self.assertAlmostEqual(float(pnl[0]), -0.02 * 1.2, places=6)
+        self.assertEqual(float(rogne[0]), 0.0)
+
+
+@unittest.skipUnless(NUMPY_PANDAS, MSG_NUMPY)
+class IndiceMaison(unittest.TestCase):
+    def test_poids_et_rendement(self):
+        from long_short_stoxx600.engine.benchmark import bench_returns
+        from long_short_stoxx600.engine.market import load_market
+        m = load_market()
+        r, w = bench_returns(m.inputs, m.hold)
+        rows = m.rows
+        np.testing.assert_allclose(w.values[rows].sum(axis=1), 1.0, atol=1e-9)
+        self.assertLess(w.values[rows].max(), 0.10, "aucun titre ne domine l'indice (garde-fou de capitalisation)")
+        # 330 fin 2026-11, base 100 fin 2010 (rets_v3.csv, colonne BENCH)
+        self.assertAlmostEqual(float(100 * np.prod(1 + r.values[rows])), 330.2, delta=0.5)
+        np.testing.assert_allclose(r.values[rows], m.bench[rows], atol=0)

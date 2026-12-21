@@ -46,22 +46,23 @@ ENV_DONNEES_MOTEUR = "LS_STOXX600_DONNEES_MOTEUR"
 # relancé le 14 décembre 2026 après correction du dividende de l'indice, compté deux fois dans la
 # fiche du 13 décembre (A 22,0 %/an et Sharpe 1,20 ; B 10,3 % et 1,23 avant correction).
 REFERENCE_PERF = {
-    "A": {"sharpe": 1.032, "ret": 0.185, "vol": 0.175, "maxdd": -0.288, "beta": -0.05},
-    "B": {"sharpe": 1.069, "ret": 0.089, "vol": 0.077, "maxdd": -0.135, "beta": -0.02},
+    # grille du 21 décembre 2026 (indice maison, plafond short, coupe-circuit) ; bêta contre l'indice maison
+    "A": {"sharpe": 1.111, "ret": 0.176, "vol": 0.152, "maxdd": -0.216, "beta": -0.094},
+    "B": {"sharpe": 1.147, "ret": 0.132, "vol": 0.108, "maxdd": -0.157, "beta": -0.071},
     # page 1, colonne « STOXX 600 (prix) », en réalité dividendes réinvestis (ETF) : contrôle de la série d'indice
     "STOXX600": {"sharpe": 0.61, "ret": 0.081, "vol": 0.132, "maxdd": -0.230},
 }
 
 # page 5 (tableau « Frais annuels », ligne « Frais totaux »), en % du capital par an
-FICHE_FRAIS = {"A": 2.23, "B": 0.97}  # B : 0,98 dans la fiche, 0,974 après correction
+FICHE_FRAIS = {"A": 2.07, "B": 1.49}  # notebook §26 du 21 décembre 2026 (fiche du 13 décembre : 2,23 et 0,97)
 # page 1 et page 6 (« Turnover des jambes »), en multiple du capital par an
-FICHE_TURNOVER = {"A": 29.4, "B": 13.1}
+FICHE_TURNOVER = {"A": 27.78, "B": 19.86}
 # pire mois, juillet 2025 (rendement mensuel total, décimal)
-REFERENCE_PIRE_MOIS = {"A": -0.2445, "B": -0.1114}
+REFERENCE_PIRE_MOIS = {"A": -0.1325, "B": -0.0951}
 # valeur finale du portefeuille, base 100 (STOXX600 : dividendes réinvestis ; STOXX600_PRIX : indice de prix)
-REFERENCE_VALEUR_FINALE = {"A": 1488, "B": 387, "STOXX600": 345, "STOXX600_PRIX": 232}
+REFERENCE_VALEUR_FINALE = {"A": 1319, "B": 719.5, "STOXX600": 345, "STOXX600_PRIX": 232}
 # page 4 (fiche B) et page 5 (« Limites ») : exposition moyenne de B = 44 % du capital
-FICHE_EXPOSITION_MOYENNE_B = 0.44
+FICHE_EXPOSITION_MOYENNE_B = 0.671  # vol cible 10 % et coupe-circuit 4 %
 # page 5 (« Frais annuels ») : taux sans risque moyen crédité sur le capital, 0,61 %/an
 FICHE_RF_MOYEN = 0.0061
 # page 8 (« Hypothèses et paramètres ») : 191 mois, 2011-01 -> 2026-11
@@ -76,15 +77,16 @@ FICHE_PERIODE = {"mois": 191, "debut": "2011-01", "fin": "2026-11"}
 # (« 12-1 & retour 1m » = 12 mois hors dernier mois, corrigé de 0,5 fois le dernier
 # mois), sc = pondération dans la jambe, hd = détention minimale (mois),
 # w = poids low_vol / div_yield / momentum, ovl = règle de réduction du risque.
-CONFIG_A = {"lv": "bêta", "mo": "12-1 & retour 1m", "sc": "invvol", "hd": 0, "w": (0.20, 0.35, 0.45), "ovl": None}
-CONFIG_B = dict(CONFIG_A, ovl=("vol", {"target": 0.06}))
+# A et B de la grille du 21 décembre 2026 (indice maison, plafond short, coupe-circuit) : notebook §24.
+CONFIG_A = {"lv": "bêta", "mo": "12-1 & retour 1m", "sc": "invvol", "hd": 0, "w": (0.25, 0.30, 0.45), "scap": 0.10, "ovl": ("none", {"cb": 0.04})}
+CONFIG_B = dict(CONFIG_A, ovl=("vol", {"target": 0.10, "cb": 0.04}))
 
 
 # ---------------------------------------------------------------------------
 # Statistiques à partir de rets_v3.csv (bibliothèque standard)
 # ---------------------------------------------------------------------------
 def lire_rets_v3(path=RETS_V3):
-    """Lit rets_v3.csv : date (AAAA-MM), A, B, STOXX600 (dividendes réinvestis), RF, B_f, STOXX600_PRIX ; rendements mensuels en décimal."""
+    """Lit rets_v3.csv : date (AAAA-MM), A, B, BENCH (indice maison), STOXX600 (dividendes réinvestis), RF, A_f, B_f, STOXX600_PRIX ; rendements mensuels en décimal."""
     with open(path, newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     cols = {k: [float(r[k]) for r in rows] for k in rows[0] if k != "date"}

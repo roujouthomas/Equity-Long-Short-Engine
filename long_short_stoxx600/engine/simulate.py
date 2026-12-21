@@ -29,7 +29,8 @@ class Simulation:
     contrib: np.ndarray     # contribution de chaque titre au rendement du mois, décimal du capital
 
 
-def fin_engine(market, Wt, hb, hedge, *, cap, tc_bps, repo_bps, add_rf, hedge_tc_bps, ovl=None):
+def fin_engine(market, Wt, hb, hedge, *, cap, tc_bps, repo_bps, add_rf, hedge_tc_bps, ovl=None, short_cap=None):
+    short_cap = cap if short_cap is None else short_cap
     T_, M_ = market.T, market.M
     valid_rows, ps, pe = market.valid_rows, market.ps, market.pe
     pr_d, rf_d_all, carry, fxf = market.pr_d, market.rf_d, market.carry, market.fxf
@@ -64,9 +65,10 @@ def fin_engine(market, Wt, hb, hedge, *, cap, tc_bps, repo_bps, add_rf, hedge_tc
             rf_c += nav * rf_d[t]; c_vec += nav * cont
             w = w * (1.0 + R[t]) / (1.0 + g); nav *= (1.0 + g)
             if cap is not None:
-                over = np.abs(w) > cap + 1e-12
+                cw = np.where(w > 0, cap, short_cap)
+                over = np.abs(w) > cw + 1e-12
                 if over.any():
-                    tw = np.sign(w[over]) * cap; tt = np.abs(w[over] - tw).sum(); w[over] = tw
+                    tw = np.sign(w[over]) * cw[over]; tt = np.abs(w[over] - tw).sum(); w[over] = tw
                     trim_cost += nav * tt * tc_bps / 1e4
                     trim_traded += tt; nav *= (1.0 - tt * tc_bps / 1e4); trim_tc += tt * tc_bps / 1e4
         b = hb[i] * f; hed = -b * hunit[i]; htc = abs(b - prev_b) * hedge_tc_bps / 1e4; prev_b = b
@@ -81,7 +83,7 @@ def fin_engine(market, Wt, hb, hedge, *, cap, tc_bps, repo_bps, add_rf, hedge_tc
     a = np.array(rows); ii = a[:, 0].astype(int)
     hold = market.hold
     out = pd.DataFrame({"rebal_date": market.sig[ii], "long_pnl": a[:, 1], "short_pnl": a[:, 2], "repo": a[:, 3], "tc": a[:, 4], "hedge": a[:, 5],
-                        "hedge_tc": a[:, 6], "ret_total": a[:, 7], "ret_excess": a[:, 8], "rf": hold_rf[ii], "bench": hold["bench"].values[ii],
+                        "hedge_tc": a[:, 6], "ret_total": a[:, 7], "ret_excess": a[:, 8], "rf": hold_rf[ii], "bench": hold["bench"].values[ii], "hedge_index": hold["hedge"].values[ii],
                         "traded": a[:, 9], "trimmed": a[:, 10], "f": a[:, 11], "beta_hedge": a[:, 12], "n_long": a[:, 13], "n_short": a[:, 14],
                         "long_exp": a[:, 15], "short_exp": a[:, 16], "rf_pnl": a[:, 17], "tc_rebal": a[:, 18], "trim_cost": a[:, 19]},
                        index=pd.DatetimeIndex(hold["period_end"].values[ii]))

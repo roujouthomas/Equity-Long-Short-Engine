@@ -38,33 +38,35 @@ BOUNDS = {"spread_bps": (0.0, 10.0), "repo_bps": (30.0, 100.0), "index_div_pct":
 FICHE = {
     "A": {
         "name": "Stratégie A (Sharpe)",
-        "turnover": 29.4,  # × capital par an, achats + ventes (p. 6)
-        "hedgePct": 0.04,  # spread du future, % du capital par an (p. 5)
-        "walkForwardSharpe": 0.40,  # notebook §24, après correction du dividende (issue #18)
+        "turnover": 27.8,  # × capital par an, achats + ventes (notebook §26, grille du 21 décembre 2026)
+        "hedgePct": 0.04,  # spread du future, % du capital par an (notebook §26)
+        "walkForwardSharpe": 0.38,  # notebook §24, indice maison, plafond short et coupe-circuit
         "volTargetPct": None,
     },
     "B": {
         "name": "Stratégie B (Sharpe + drawdown limité)",
-        "turnover": 13.1,
-        "hedgePct": 0.02,
-        "walkForwardSharpe": 0.44,
-        "volTargetPct": 6,
+        "turnover": 19.9,
+        "hedgePct": 0.03,
+        "walkForwardSharpe": 0.42,
+        "volTargetPct": 10,
     },
 }
 
 # Paramètres communs à A et B (fiche, p. 2-4 ; backend/API.md, clé de candidat).
 PARAMS = {
-    "pillarWeights": {"lowRisk": 20, "dividendYield": 35, "momentum": 45},
+    "pillarWeights": {"lowRisk": 25, "dividendYield": 30, "momentum": 45},
     "longCount": 20,
     "shortCount": 20,
     "weighting": "inverse de la volatilité",
     "maxWeightPct": 10,
     "rebalancing": "mensuel",
     "hedge": "future sur l'indice",
+    "circuitBreakerPct": 4,  # coupe-circuit : mois sous −4 % en excès → exposition × 0,5, puis +0,25 par mois
+    "shortMaxWeightPct": 10,
 }
 KEYS = {
-    "A": "beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.none",
-    "B": "beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.vt6",
+    "A": "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4",
+    "B": "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.vt10_cb4",
 }
 
 SOURCE = {
@@ -79,11 +81,13 @@ UNITS = {
     "turnover": "× capital par an (achats + ventes)",
 }
 LIMITS = [
-    "Sharpe en échantillon optimiste : paramètres choisis parmi 9 576 candidats sur l'historique qui les évalue. "
-    "En validation glissante, 0,40 (A) et 0,44 (B) (notebook §24).",
-    "Univers = composition actuelle du STOXX 600 (biais du survivant).",
-    "Le pire mois de A (−24,5 %, juillet 2025) vient d'un seul titre shorté ; ni stop-loss ni coût d'emprunt par titre.",
-    "STOXX 600 en indice de prix ; stoxx600Tr approche les dividendes réinvestis par un ETF.",
+    "Sharpe en échantillon optimiste : paramètres choisis parmi 28 728 candidats × 24 règles de réduction du risque sur l'historique qui les évalue. "
+    "En validation glissante, 0,38 (A) et 0,42 (B) (notebook §24).",
+    "Univers = composition actuelle du STOXX 600 (biais du survivant). La référence (benchmark) est l'indice maison, "
+    "qui a le même biais : titres actuels pondérés par une capitalisation reconstituée, achat-conservation depuis 2010.",
+    "Le bêta est mesuré contre l'indice maison ; la couverture reste un future sur le STOXX 600, d'où un bêta résiduel d'environ −0,1.",
+    "Le pire mois de A (−13,3 %, juillet 2025) vient surtout d'un titre shorté ; coupe-circuit mensuel, mais ni stop-loss intra-mois ni coût d'emprunt par titre.",
+    "stoxx600 : indice de prix ; stoxx600Tr : dividendes réinvestis (ETF, série du future) ; benchmark : indice maison.",
     "Frais recalculés sans le moteur : spread réparti au prorata de l'exposition mensuelle, "
     "turnover et couverture repris du notebook ; le dividende de l'indice vaut 0 %/an, car la référence contient déjà les dividendes.",
 ]
@@ -104,7 +108,7 @@ def load_strategies(rets_path=RETS, benchmark_path=BENCHMARK, positions_path=POS
     s'il existe, positions_v3.json (positions mensuelles et attribution, module moteur)."""
     with rets_path.open(encoding="utf-8-sig", newline="") as file:
         rows = list(csv.DictReader(file, strict=True))
-    required = {"date", "A", "B", "STOXX600", "STOXX600_PRIX", "RF", "B_f"}
+    required = {"date", "A", "B", "BENCH", "STOXX600", "STOXX600_PRIX", "RF", "B_f"}
     if not rows or not required.issubset(rows[0]):
         raise ValueError(f"{rets_path.name} ne contient pas les colonnes {sorted(required)}.")
     months = [row["date"] for row in rows]
@@ -120,14 +124,17 @@ def load_strategies(rets_path=RETS, benchmark_path=BENCHMARK, positions_path=POS
         raise ValueError(f"stoxx600_tr_etf manque pour {missing[:3]} dans {benchmark_path.name}.")
 
     exposure_b = column("B_f")
+    exposure_a = column("A_f") if "A_f" in rows[0] else [1.0] * len(months)
     return {
         "months": months,
         "returns": {"A": column("A"), "B": column("B")},
-        # Exposition des jambes en multiple du capital : 1 pour A, facteur de vol cible pour B.
-        "exposure": {"A": [1.0] * len(months), "B": exposure_b},
+        # Exposition des jambes en multiple du capital : facteur de réduction du risque (coupe-circuit, vol cible).
+        "exposure": {"A": exposure_a, "B": exposure_b},
         # Indice de prix. La colonne STOXX600 est la série du moteur : le même ETF que stoxx600Tr, arrondi à 5 décimales.
         "stoxx600": column("STOXX600_PRIX"),
         "stoxx600Tr": [levels[m] / levels[previous[m]] - 1 for m in months],
+        # Indice maison (référence et bêta) : titres actuels du STOXX 600, capitalisation reconstituée, achat-conservation.
+        "benchmark": column("BENCH"),
         "riskFree": column("RF"),
         "positions": load_positions(positions_path, months),
     }
@@ -280,7 +287,7 @@ def strategies_response(data):
                 "annualReturn": annual_return(returns),
                 "volatility": math.sqrt(_variance(returns)) * math.sqrt(12),
                 "maxDrawdown": max_drawdown(returns),
-                "beta": beta(returns, data["stoxx600Tr"], data["riskFree"]),
+                "beta": beta(returns, data["benchmark"], data["riskFree"]),
                 "turnover": fiche["turnover"],
                 "totalCostPct": default_costs["costs"]["total"]["pctPerYear"],
                 "walkForwardSharpe": fiche["walkForwardSharpe"],
@@ -298,6 +305,7 @@ def series_response(data, strategy_id):
         "returns": data["returns"][strategy_id],
         "stoxx600": data["stoxx600"],
         "stoxx600Tr": data["stoxx600Tr"],
+        "benchmark": data["benchmark"],
         "riskFree": data["riskFree"],
         **({"attribution": _attribution(data, strategy_id)} if data.get("positions") else {}),
     }
@@ -449,6 +457,7 @@ def candidate_route(data, key, resource, query):
         "returns": s["attribution"]["returns"],
         "stoxx600": pick(data["stoxx600"]),
         "stoxx600Tr": pick(data["stoxx600Tr"]),
+        "benchmark": pick(data["benchmark"]),
         "riskFree": pick(data["riskFree"]),
         "attribution": s["attribution"],
     }

@@ -24,6 +24,8 @@ def fin_stats(m, win=None):
     out = {"sharpe": sharpe_of(ex), "ret": np.prod(1 + r) ** (12 / len(r)) - 1, "vol": ex.std(ddof=1) * np.sqrt(12), "maxdd": max_drawdown(r)}
     out["calmar"] = out["ret"] / abs(out["maxdd"]) if out["maxdd"] < 0 else np.nan
     mk = (m["bench"] - m["rf"]).values; out["beta"] = np.cov(ex, mk)[0, 1] / mk.var(ddof=1)
+    if "hedge_index" in m:
+        hk = (m["hedge_index"] - m["rf"]).values; out["beta_stoxx600"] = np.cov(ex, hk)[0, 1] / hk.var(ddof=1)
     out["turnover"] = m["traded"].mean() * 12
     out["worst"] = ex.min(); out["hit"] = (ex > 0).mean()
     return out

@@ -58,13 +58,15 @@ def run(engine, candidate, *, spread_bps=None, repo_bps=None, repo_add_rf=None, 
     rp = cfg.repo_bps if repo_bps is None else repo_bps
     ar = cfg.repo_add_rf if repo_add_rf is None else repo_add_rf
     ht = cfg.hedge_tc_bps if hedge_tc_bps is None else hedge_tc_bps
-    Wl, Ws = legs(m, candidate.low_risk, candidate.momentum, candidate.scheme, candidate.hold, candidate.weights)
+    cap = cfg.position_cap if position_cap is None else position_cap
+    scap = min(candidate.short_cap, cap)
+    Wl, Ws = legs(m, candidate.low_risk, candidate.momentum, candidate.scheme, candidate.hold, candidate.weights, cap, scap)
     Wn = Wl - Ws; Wn[:m.rows[0]] = 0.0
-    _, _, _, bp, kap, bp0 = cand_from_legs(m, Wl, Ws, h.betax, h.hunit, h.repo_row, cfg.hedge_calib)
+    _, _, _, bp, kap, bp0 = cand_from_legs(m, Wl, Ws, h.betax, h.hunit, h.repo_row, cfg.hedge_calib, scap)
     hb = np.zeros(m.T); hb[m.rows] = bp
     kappa = np.ones(m.T); kappa[m.rows] = kap
     beta0 = np.zeros(m.T); beta0[m.rows] = bp0
-    sim = fin_engine(m, Wn, hb, h, cap=cfg.position_cap if position_cap is None else position_cap, tc_bps=tc, repo_bps=rp, add_rf=ar, hedge_tc_bps=ht,
+    sim = fin_engine(m, Wn, hb, h, cap=cap, short_cap=scap, tc_bps=tc, repo_bps=rp, add_rf=ar, hedge_tc_bps=ht,
                      ovl=make_overlay(candidate.risk_rule))
     return RunResult(candidate=candidate, sim=sim, long_w=Wl, short_w=Ws, hedge_beta=hb, kappa=kappa, beta_ex_ante=beta0)
 

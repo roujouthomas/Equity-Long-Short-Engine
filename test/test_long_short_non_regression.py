@@ -54,7 +54,7 @@ LIBELLES = {
     "ret": "rendement annuel composé (décimal)",
     "vol": "volatilité annuelle de l'excès (décimal)",
     "maxdd": "max drawdown (décimal)",
-    "beta": "bêta réalisé contre le STOXX 600",
+    "beta": "bêta réalisé contre l'indice maison",
 }
 PAGE = {"A": "page 1 et page 3", "B": "page 1 et page 5", "STOXX600": "page 1", "STOXX600_PRIX": "page 1"}
 
@@ -73,7 +73,7 @@ class PerformanceRetsV3(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.cols = ref.lire_rets_v3()
-        cls.stats = {k: ref.stats(cls.cols[k], cls.cols["RF"], cls.cols["STOXX600"]) for k in ("A", "B", "STOXX600", "STOXX600_PRIX")}
+        cls.stats = {k: ref.stats(cls.cols[k], cls.cols["RF"], cls.cols["BENCH"]) for k in ("A", "B", "STOXX600", "STOXX600_PRIX")}
 
     def msg(self, strat, cle, obtenu, attendu, tol, page=None):
         return (
@@ -133,7 +133,8 @@ class PerformanceRetsV3(unittest.TestCase):
             msg=self.msg("B", "exposition moyenne (facteur f de la vol cible, fraction du capital)", expo,
                          ref.FICHE_EXPOSITION_MOYENNE_B, TOL_EXPOSITION, "page 4 et page 5"),
         )
-        self.assertTrue(all(0.25 - 1e-9 <= x <= 1 + 1e-9 for x in f), "facteur f de B hors de [0,25 ; 1] (fiche page 4)")
+        # vol cible : f ≥ 0,25 ; coupe-circuit : × 0,5 au plus, d'où f ≥ 0,125
+        self.assertTrue(all(0.125 - 1e-9 <= x <= 1 + 1e-9 for x in f), "facteur f de B hors de [0,125 ; 1]")
         rf = sum(self.cols["RF"]) / len(self.cols["RF"]) * 12
         self.assertAlmostEqual(
             rf, ref.FICHE_RF_MOYEN, delta=TOL_RF,
@@ -231,16 +232,15 @@ class FraisTurnoverDonneesReelles(unittest.TestCase):
 
 
 # Instantané du moteur sur les données synthétiques (tests/testdata_synthetique.tar.gz),
-# pris le 14 décembre 2026 avec CONFIG_A et CONFIG_B, après correction du dividende de l'indice
-# (il change le coefficient de couverture, donc très légèrement le turnover). Ces chiffres
+# pris le 21 décembre 2026 avec CONFIG_A et CONFIG_B (coupe-circuit 4 %, vol cible 10 % pour B, indice maison). Ces chiffres
 # ne viennent pas de la fiche : ils servent à détecter tout changement du calcul des
 # frais et du turnover quand les données réelles ne sont pas là. Frais et composantes
 # en % du capital par an, turnover en multiple du capital par an.
 INSTANTANE_SYNTHETIQUE = {
-    "A": {"frais": 2.511429, "spread": 1.210202, "repo_40": 0.400727, "repo_ester": 0.887010,
-          "couverture": 0.013490, "turnover": 30.255060, "facteur_moyen": 1.0},
-    "B": {"frais": 1.573294, "spread": 0.763477, "repo_40": 0.250106, "repo_ester": 0.550794,
-          "couverture": 0.008916, "turnover": 19.086924, "facteur_moyen": 0.623516},
+    "A": {"frais": 2.355400, "spread": 1.166304, "repo_40": 0.372683, "repo_ester": 0.811380,
+          "couverture": 0.005033, "turnover": 29.157594, "facteur_moyen": 0.929319},
+    "B": {"frais": 2.130164, "spread": 1.038145, "repo_40": 0.331829, "repo_ester": 0.755536,
+          "couverture": 0.004654, "turnover": 25.953629, "facteur_moyen": 0.827309},
 }
 # Le calcul est déterministe ; la tolérance absorbe seulement les écarts d'arrondi
 # flottant entre versions de numpy/pandas et l'arrondi à 6 décimales de l'instantané.
@@ -286,7 +286,9 @@ class MoteurDonneesSynthetiques(unittest.TestCase):
     def test_b_a_moins_de_frais_et_de_turnover_que_a(self):
         self.assertLess(self.res["B"]["frais"], self.res["A"]["frais"], "B (réduit par la vol cible) doit coûter moins que A")
         self.assertLess(self.res["B"]["turnover"], self.res["A"]["turnover"], "B doit tourner moins que A")
-        self.assertEqual(self.res["A"]["facteur_moyen"], 1.0, "A n'a pas de réduction du risque (fiche page 3)")
+        # A n'a qu'un coupe-circuit (exposition ÷ 2 après un mois sous −4 %) : facteur moyen proche de 1.
+        self.assertLessEqual(self.res["A"]["facteur_moyen"], 1.0)
+        self.assertGreater(self.res["A"]["facteur_moyen"], self.res["B"]["facteur_moyen"], "B ajoute une vol cible")
 
     def test_instantane(self):
         for strat, attendu in INSTANTANE_SYNTHETIQUE.items():
@@ -321,7 +323,8 @@ class DividendeDeLIndice(unittest.TestCase):
             if not avec_etf:
                 (dossier / "benchmark_monthly.csv").unlink()
             ns = ref.executer_notebook(dossier)
-        ecart = ns["HUNIT"] - (ns["HOLD"]["bench"].fillna(0.0).values - ns["HOLD_RF"])
+        # HUNIT : P&L du future, sur la série du STOXX 600 (HOLD["hedge"]) ; HOLD["bench"] est l'indice maison.
+        ecart = ns["HUNIT"] - (ns["HOLD"]["hedge"].fillna(0.0).values - ns["HOLD_RF"])
         for x in ecart:
             self.assertAlmostEqual(float(x), dividende_annuel / 12, places=12)
 

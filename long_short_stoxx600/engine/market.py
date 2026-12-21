@@ -46,6 +46,8 @@ class Market:
     hold_rf: np.ndarray            # taux sans risque du mois, composé
     bench: np.ndarray              # rendement mensuel de l'indice de référence (NaN -> 0)
     bench_name: str
+    hedge: np.ndarray              # rendement mensuel de l'indice du future de couverture (STOXX 600)
+    hedge_name: str
     thr: int                       # nombre minimum de titres notés pour investir
     rows: np.ndarray               # lignes de la période commune à tous les candidats
     period_end: np.ndarray
@@ -110,8 +112,15 @@ def build_holding_data(inputs, sig, is_me, features, cfg):
         nxt = pd.Series(dates[1:].tolist() + [pd.NaT], index=dates)
         bench[v] = bm["ret_stoxx600"].reindex(pd.DatetimeIndex(nxt[v])).values
         bench_name = "STOXX 600 dividendes réinvestis, ETF (ret_stoxx600 de benchmark_monthly)"
-    return {"PR": PR, "TR": TR, "start": start, "end": end, "valid": valid, "rf": rf, "bench": bench,
-            "bench_name": bench_name, "period_end": pd.Series(list(dates[1:]) + [pd.NaT], index=dates)}
+    out = {"PR": PR, "TR": TR, "start": start, "end": end, "valid": valid, "rf": rf, "hedge": bench, "hedge_name": bench_name,
+           "bench": bench, "bench_name": bench_name, "period_end": pd.Series(list(dates[1:]) + [pd.NaT], index=dates)}
+    if cfg.benchmark == "maison":
+        from .benchmark import BENCH_NAME, bench_returns
+        out["bench"], _ = bench_returns(inputs, out, cfg.bench_max_cap_ratio)
+        out["bench_name"] = BENCH_NAME
+    elif cfg.benchmark != "stoxx600":
+        raise ValueError(f"benchmark inconnu : {cfg.benchmark} (maison ou stoxx600)")
+    return out
 
 
 def score_np(market, w, lv, mo):
@@ -161,5 +170,6 @@ def load_market(data_dir=DEFAULT_DATA_DIR, cfg=DEFAULT_CONFIG, inputs=None):
         valid_rows=valid_rows, pr_d=pr_d, rf_d=rf_d, ps=ps, pe=pe, carry=carry, fxf=fxf,
         hold_rf=np.nan_to_num(hold["rf"].values.astype(float)),
         bench=np.nan_to_num(hold["bench"].values.astype(float)), bench_name=hold["bench_name"],
+        hedge=np.nan_to_num(hold["hedge"].values.astype(float)), hedge_name=hold["hedge_name"],
         thr=thr, rows=rows, period_end=hold["period_end"].values,
     )

@@ -17,6 +17,12 @@ Hypothèses du moteur (fiche p. 8-9, notebook v3 §21) :
 - indice de référence : quand benchmark_monthly.csv est fourni, le moteur remplace
   l'indice de prix par ``ret_stoxx600``, qui est l'ETF dividendes réinvestis. Le dividende
   de 3,5 % n'est alors plus ajouté (correction de l'issue #18, double comptage).
+  Cette série reste celle du future de couverture ;
+- indice de comparaison et de bêta (``benchmark``) : par défaut l'indice maison
+  (engine/benchmark.py), titres actuels du STOXX 600 pondérés par capitalisation reconstituée,
+  achat-conservation depuis 2010 : même biais du survivant que la stratégie. Le bêta réalisé,
+  la mesure de couverture retenue et le filtre |bêta| ≤ 0,10 se lisent contre lui.
+  ``benchmark="stoxx600"`` revient à l'ETF STOXX 600 (avant le 21 décembre 2026).
 """
 from dataclasses import dataclass, field, replace
 
@@ -73,6 +79,8 @@ class EngineConfig:
     spread_bps: float = 4.0
     hedge_tc_bps: float = 1.0
     index_div_yield: float = 0.035
+    benchmark: str = "maison"            # "maison" ou "stoxx600"
+    bench_max_cap_ratio: float = 5.0     # borne de la capitalisation reconstituée (× actuelle)
     # couverture par le future (notebook §22)
     hedge_window: int = 252
     hedge_h: object = "auto"
