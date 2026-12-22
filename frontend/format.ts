@@ -1,6 +1,6 @@
-const numberFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 })
-const compactFormat = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 2 })
-const dayFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" })
+const numberFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 })
+const compactFormat = new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 2 })
+const dayFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZone: "UTC" })
 const unsafeCharacters: Record<string, string> = {
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }
@@ -15,7 +15,7 @@ export function quantity(value: string | number | null, unit = "", signed = fals
   if (value === null || !Number.isFinite(Number(value))) return "—"
   const number = Number(value)
   const formatted = (compact ? compactFormat : numberFormat).format(number)
-  return `${signed && number > 0 ? "+" : ""}${formatted}${unit === "%" ? "%" : unit ? " " + escape(unit) : ""}`
+  return `${signed && number > 0 ? "+" : ""}${formatted.replace("-", "−")}${unit === "%" ? " %" : unit ? " " + escape(unit) : ""}`
 }
 
 export function change(value: string | null, unit = "%") {
@@ -33,8 +33,4 @@ export function webUrl(value: string | null) {
   }
 }
 
-const regionNames = new Intl.DisplayNames("en-GB", { type: "region" })
-
-export function countryName(code: string | null) {
-  return code && /^[A-Z]{2}$/.test(code) ? regionNames.of(code) ?? code : code ?? "Unclassified"
-}
+export { countryLabel as countryName } from "./labels.ts"

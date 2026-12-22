@@ -1,4 +1,4 @@
-// Nuage Sharpe contre max drawdown des candidats, dessiné sur un canvas (9 576 points par règle : trop pour du SVG).
+// Nuage Sharpe contre max drawdown des candidats, dessiné sur un canvas (des dizaines de milliers de points : trop pour du SVG).
 import { linearTicks } from "../strategies/calc.ts"
 
 export type ScatterPoint = { row: number; x: number; y: number; layer: "out" | "ok" | "family" }
@@ -37,7 +37,7 @@ export function drawScatter(canvas: HTMLCanvasElement, o: ScatterOptions): Scatt
   const sx = (v: number) => margin.left + ((v - x0) / (x1 - x0 || 1)) * plotW
   const sy = (v: number) => margin.top + (1 - (v - y0) / (y1 - y0 || 1)) * plotH
 
-  ctx.font = `11px ${color("--mono")}`
+  ctx.font = `12px ${color("--sans")}`
   ctx.lineWidth = 1
   ctx.strokeStyle = color("--rule")
   ctx.fillStyle = color("--muted")
@@ -50,7 +50,9 @@ export function drawScatter(canvas: HTMLCanvasElement, o: ScatterOptions): Scatt
   const layers: [ScatterPoint["layer"], string, number, number][] = [["out", "--comparison", 0.12, 1.4], ["ok", "--comparison", 0.35, 1.6], ["family", "--accent", 0.9, 2.4]]
   for (const [layer, tone, alpha, r] of layers) {
     ctx.fillStyle = color(tone); ctx.globalAlpha = alpha
-    for (const p of o.points) if (p.layer === layer) dot(p, r)
+    // Des carrés pour les nuages denses : même rendu à cette taille, bien plus rapides que des arcs.
+    if (layer === "family") { for (const p of o.points) if (p.layer === layer) dot(p, r) }
+    else for (const p of o.points) if (p.layer === layer) ctx.fillRect(sx(p.x) - r, sy(p.y) - r, 2 * r, 2 * r)
   }
   ctx.globalAlpha = 1
   const markTone = { a: "--series-a", b: "--series-b", selected: "--text" }
@@ -58,7 +60,7 @@ export function drawScatter(canvas: HTMLCanvasElement, o: ScatterOptions): Scatt
     ctx.strokeStyle = color(markTone[m.tone]); ctx.lineWidth = m.tone === "selected" ? 2 : 2.5
     ctx.beginPath(); ctx.arc(sx(m.x), sy(m.y), m.tone === "selected" ? 9 : 6, 0, Math.PI * 2); ctx.stroke()
     if (m.tone !== "selected") {
-      ctx.fillStyle = color(markTone[m.tone]); ctx.font = `600 12px ${color("--mono")}`; ctx.textAlign = "left"; ctx.textBaseline = "bottom"
+      ctx.fillStyle = color(markTone[m.tone]); ctx.font = `600 14px ${color("--sans")}`; ctx.textAlign = "left"; ctx.textBaseline = "bottom"
       ctx.fillText(m.label, sx(m.x) + 8, sy(m.y) - 4)
     }
   }

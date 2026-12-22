@@ -96,7 +96,7 @@ export type ApiEnvelope = {
 
 export type StrategyParams = {
   /** Poids des piliers faible risque / rendement du dividende / momentum, en %. */
-  pillarWeights: { lowRisk: number; dividendYield: number; momentum: number }
+  pillarWeights: GridWeights
   longCount: number
   shortCount: number
   weighting: string
@@ -224,9 +224,12 @@ export type GridStructure = {
   minHoldMonths: number
   /** Plafond par titre de la jambe short, en % (10 = comme la jambe longue). Absent dans les anciens exports. */
   shortCapPct?: number
+  /** Critère ajouté par le moteur : affiché dans le formulaire sous son nom. */
+  [criterion: string]: string | number | undefined
 }
 
-export type GridWeights = { lowRisk: number; dividendYield: number; momentum: number }
+/** Poids de chaque pilier, en %, somme 100. Un pilier ajouté par le moteur est une clé de plus ; la dernière clé est « le reste ». */
+export type GridWeights = { lowRisk: number; dividendYield: number; momentum: number; [pillar: string]: number }
 
 export type GridCandidates = {
   /** Clé du candidat (voir backend/API.md), utilisable dans /api/strategies/{clé}/… */

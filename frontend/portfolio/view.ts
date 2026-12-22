@@ -1,29 +1,23 @@
 // Onglet « Portefeuille » (issue #10) : positions de A ou B mois par mois, attribution, alerte sur les shorts,
 // perf cumulée et relative face au STOXX 600. Adresse : #portefeuille/A/2025-07.
 import { escape } from "../format.ts"
-import type { ApiEnvelope, Attribution, CompositionResponse, Holding, PositionsResponse, SeriesResponse, StrategyId } from "../types.ts"
+import type { Attribution, CompositionResponse, Holding, PositionsResponse, SeriesResponse, StrategyId } from "../types.ts"
 import { getSelection, type Selection } from "../selection.ts"
 import {
   loadComposition, loadPositions, strategiesData, type CandidateRef, type Loaded,
 } from "../strategies/api.ts"
 import { baseValue, previousMonth } from "../strategies/calc.ts"
 import { attachReadout, lineChart, monthName, type LineSeries } from "../strategies/charts.ts"
-import { pct } from "../strategies/view.ts"
+import { countryLabel, sectorLabel, weightsLabel } from "../labels.ts"
+import { currentStrategy, rememberStrategy } from "../shell.ts"
+import { day, legend, num, pageHeading, pct, provenance, short, skeleton, stats, strategyTone, tone } from "../ui.ts"
 import { attributionOf, compound, relative, SHORT_LOSS_ALERT, shortRisk, trimmedIntraMonth } from "./calc.ts"
 
 export const ROUTE = "portefeuille"
 export const isPortfolioRoute = (hash: string) => hash === ROUTE || hash.startsWith(`${ROUTE}/`)
 
-const decimal = (digits: number) => new Intl.NumberFormat("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits })
-const fmt = [decimal(0), decimal(1), decimal(2)] as const
-const minus = (text: string) => text.replace("-", "−")
-const num = (value: number, digits: 0 | 1 | 2 = 2, signed = false) =>
-  Number.isFinite(value) ? `${signed && value > 0 ? "+" : ""}${minus(fmt[digits].format(value))}` : "—"
 /** Contribution en décimal du capital → points de % (−0,2659 → « −26,59 pts »). */
 const pts = (value: number, digits: 0 | 1 | 2 = 2) => `${num(value * 100, digits, true)} pts`
-const tone = (value: number) => value > 0 ? "up" : value < 0 ? "down" : ""
-const dayFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" })
-const day = (iso: string) => Number.isFinite(Date.parse(iso)) ? dayFormat.format(new Date(iso)) : iso
 const TR_LABEL = "STOXX 600 dividendes réinvestis (ETF)"
 const PRICE_LABEL = "STOXX 600 indice de prix"
 
@@ -51,25 +45,13 @@ export function renderPortfolio(content: HTMLElement) {
   }
   teardown?.()
   content.setAttribute("aria-busy", "true")
-  content.innerHTML = '<p role="status">Chargement du portefeuille…</p>'
+  content.innerHTML = skeleton("Chargement du portefeuille…")
   void strategiesData().then((loaded) => {
     if (!content.isConnected || !isPortfolioRoute(location.hash.slice(1))) return
-    const id = route.id === CHOSEN && !chosen ? "A" : route.id ?? (chosen ? CHOSEN : "A")
+    const id = route.id === CHOSEN && !chosen ? currentStrategy() : route.id ?? currentStrategy()
     mount(content, loaded, chosen, id, route.month)
   }).finally(() => content.setAttribute("aria-busy", "false"))
 }
-
-function provenance(source: ApiEnvelope["source"], units: string, demo: boolean) {
-  return `<figcaption class="provenance">
-    <span><b>Unités</b> ${units}</span>
-    <span><b>Données</b> ${escape(source.provider)}, extraites le ${escape(day(source.extractedOn))}</span>
-    <span><b>Moteur</b> ${escape(source.engine)}</span>
-    ${demo ? '<span class="demo-tag">données de démonstration</span>' : ""}
-  </figcaption>`
-}
-
-const legend = (items: { label: string; tone: string; dashed?: boolean }[]) =>
-  `<ul class="legend">${items.map((s) => `<li><i class="key ${s.tone}${s.dashed ? " dashed" : ""}" aria-hidden="true"></i>${escape(s.label)}</li>`).join("")}</ul>`
 
 function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, initialId: Ref, initialMonth?: string) {
   const { mode, strategies, series } = loaded
@@ -91,13 +73,13 @@ function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, i
   if (state.id === CHOSEN && (!reachable || !chosen)) state.id = "A"
   const attributions: Partial<Record<Ref, Attribution>> = {}
   const name = (id: Ref) => id === CHOSEN ? "Candidat choisi" : strategies.strategies.find((s) => s.id === id)?.name ?? `Stratégie ${id}`
-  const capPct = () => state.id === CHOSEN && chosen ? chosen.capPct : 10
+  const capPct = () => state.id === CHOSEN && chosen ? chosen.capPct : strategies.strategies.find((x) => x.id === state.id)?.params.maxWeightPct ?? 10
   const chosenButton = chosen
     ? `<button type="button" data-strategy="${CHOSEN}" aria-pressed="${state.id === CHOSEN}" ${reachable ? "" : "disabled"} title="${escape(chosen.key)}">Candidat choisi${chosen.strategy ? ` (= ${chosen.strategy})` : ""}</button>`
-    : `<a class="choice-link" href="#parametres">Choisir un autre candidat dans Paramètres</a>`
-  const chosenNote = chosen ? `<p class="notice compact" id="pf-chosen" role="note" ${state.id === CHOSEN ? "" : "hidden"}><strong>Candidat choisi dans <a href="#parametres">Paramètres</a></strong> :
-      poids ${chosen.weights.lowRisk} / ${chosen.weights.dividendYield} / ${chosen.weights.momentum} %, ${escape(chosen.structure.volDefinition)}, ${escape(chosen.structure.momentumDefinition)},
-      réduction du risque ${escape(chosen.riskReduction)}, spread ${num(chosen.spreadBps, 1)} bps, plafond ${num(chosen.capPct, 0)} % par titre.
+    : `<a class="choice-link" href="#parametres">Choisir un autre candidat</a>`
+  const chosenNote = chosen ? `<p class="notice compact" id="pf-chosen" role="note" ${state.id === CHOSEN ? "" : "hidden"}><strong>Candidat choisi dans la <a href="#parametres">matrice</a></strong> :
+      poids ${weightsLabel(chosen.weights)}, ${escape(chosen.structure.volDefinition)}, ${escape(chosen.structure.momentumDefinition)},
+      réduction du risque ${escape(chosen.riskReduction)}, spread ${num(chosen.spreadBps, 1)} bps, plafond ${short(chosen.capPct)} % par titre.
       Clé <code>${escape(chosen.key)}</code>. Calculé ici avec le moteur quotidien exact : les chiffres peuvent différer un peu de la grille, faite en approximation mensuelle.
       ${reachable ? "" : "<br><strong>Indisponible ici</strong> : l’API ne répond pas. Lancer le backend local (<code>npm run dev</code>)."}</p>` : ""
   const yearsOf = [...new Set(months.map((m) => m.slice(0, 4)))]
@@ -108,13 +90,14 @@ function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, i
 
   content.innerHTML = `
     <div class="portfolio" data-view="portfolio">
-      <div class="heading"><div><h1>Portefeuille</h1><p>Positions mois par mois et performance face au STOXX 600 · après frais · ${months[0]} → ${months.at(-1)}</p></div></div>
+      ${pageHeading("Portefeuille", `Positions de ${escape(monthName(months[0]!))} à ${escape(monthName(months.at(-1)!))}, après frais`)}
       ${banner}
       <div class="portfolio-bar">
-        <div class="segments strategy-choice" role="group" aria-label="Stratégie">
-          ${strategies.strategies.map((s) => `<button type="button" data-strategy="${s.id}" aria-pressed="${s.id === state.id}">${escape(s.name)}</button>`).join("")}
-          ${chosenButton}
+        <div class="segments" role="group" aria-label="Stratégie">
+          ${strategies.strategies.map((s) => `<button type="button" data-strategy="${s.id}" aria-pressed="${s.id === state.id}" title="${escape(s.name)}"><i class="key ${strategyTone(s.id)}" aria-hidden="true"></i>${s.id}</button>`).join("")}
+          ${chosen ? chosenButton : ""}
         </div>
+        ${chosen ? "" : chosenButton}
         <div class="month-nav" role="group" aria-label="Mois de détention">
           <button type="button" data-step="-1" aria-label="Mois précédent">←</button>
           <label class="visually-hidden" for="pf-month">Mois de détention</label>
@@ -125,6 +108,7 @@ function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, i
         </div>
       </div>
       ${chosenNote}
+      ${initialId === CHOSEN && !reachable ? `<p class="notice">Votre candidat demande l’API du moteur, qui ne répond pas. Cette page montre ${state.id} à la place.</p>` : ""}
       <dl class="metrics" id="pf-metrics"></dl>
       <div id="pf-alert" aria-live="polite"></div>
       <div class="portfolio-grid">
@@ -148,7 +132,8 @@ function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, i
   function syncHash() {
     const hash = `#${ROUTE}/${state.id}/${month()}`
     if (location.hash !== hash) history.replaceState(null, "", hash)
-    document.title = `Workshop · Portefeuille ${state.id} · ${monthName(month())}`
+    document.title = `Portefeuille ${state.id}, ${monthName(month())} · Long/short STOXX 600`
+    if (state.id !== CHOSEN) rememberStrategy(state.id)
   }
 
   async function attribution(id: Ref): Promise<Attribution | undefined> {
@@ -172,8 +157,7 @@ function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, i
       ["Pire short du mois", worst ? `<span class="${tone(worst.contribution)}">${pts(worst.contribution, 1)}</span>` : "…",
         worst ? `${escape(worst.name)} · ${pct(worst.returnEur, 0, true)} sur le mois` : "chargement"],
     ]
-    root.querySelector("#pf-metrics")!.innerHTML = items.map(([n, v, d]) =>
-      `<div class="metric"><dt>${n}</dt><dd>${v}</dd><dd class="metric-detail">${d}</dd></div>`).join("")
+    root.querySelector("#pf-metrics")!.innerHTML = stats(items.map(([name, value, detail]) => ({ name, value, detail })))
   }
 
   function drawAlert() {
@@ -183,13 +167,13 @@ function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, i
     const risk = shortRisk(p.holdings)
     const largest = risk.largest
     const concentration = largest
-      ? `Plus gros short : ${escape(largest.name)}, ${num(largest.weightPct, 1)} % du capital. S’il doublait, perte de ${num(-risk.lossIfLargestDoubles * 100, 1)} points. Les 5 plus gros shorts pèsent ${num(risk.top5Pct, 1)} %.`
+      ? `Plus gros short : ${escape(largest.name)}, ${num(largest.weightPct, 1)} % du capital. Les cinq plus gros pèsent ${num(risk.top5Pct, 1)} %.`
       : ""
     const detail = `<span class="muted"> Seuil : un short qui coûte plus de ${num(SHORT_LOSS_ALERT * 100, 0)} points dans le mois. Pas de stop-loss ni de coût d’emprunt par titre dans le modèle.</span>`
     box.innerHTML = risk.losers.length
       ? `<div class="alert" role="alert"><strong>Short concentré :</strong> ${risk.losers.map((h) =>
           `${escape(h.name)} (${escape(h.ticker)}) coûte <b>${pts(h.contribution, 1)}</b> au portefeuille, pour ${num(h.weightPct, 1)} % du capital et un cours à ${pct(h.returnEur, 0, true)} sur le mois${h.monthsHeld === 1 ? ", entré ce mois-ci" : ""}`).join(" ; ")}. ${concentration}${detail}</div>`
-      : `<p class="notice compact quiet" role="note">Aucun short ne coûte plus de ${num(SHORT_LOSS_ALERT * 100, 0)} points ce mois-ci. ${concentration}</p>`
+      : `<p class="muted small">Aucun short ne coûte plus de ${num(SHORT_LOSS_ALERT * 100, 0)} points ce mois-ci. ${concentration}</p>`
   }
 
   async function drawAttribution() {
@@ -222,7 +206,7 @@ function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, i
     if (width <= 0) return
     const narrow = width < 520
     const axis = [previousMonth(months[0]!), ...months]
-    const id = state.id, toneId = id === "B" ? "s-b" : "s-a"
+    const id = state.id, toneId = strategyTone(id)
     const value = baseValue(returns()), tr = baseValue(market()), price = baseValue(s().stoxx600)
     const mark = state.k + 1
     const vf = (v: number) => num(v, 0)
@@ -234,9 +218,8 @@ function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, i
     ]
     const valueFigure = root.querySelector<HTMLElement>("#pf-value")!
     valueFigure.innerHTML = `
-      <header class="panel-header"><h2>Performance cumulée face au STOXX 600</h2><p class="unit">base 100 fin 2010 · échelle logarithmique · trait vertical = mois choisi</p></header>
+      <header class="panel-header"><h2>Performance cumulée face au STOXX 600</h2><p class="unit">base 100 fin ${escape(monthName(axis[0]!))}, échelle logarithmique ; trait vertical : mois choisi</p></header>
       ${legend(valueSeries)}
-      <p class="readout" aria-hidden="true">Fin ${escape(monthName(month()))} : ${escape(name(id))} ${vf(value[mark]!)} · div. réinvestis ${vf(tr[mark]!)} · prix ${vf(price[mark]!)}</p>
       ${lineChart({ width, height: narrow ? 220 : 260, months: axis, series: valueSeries, log: true, marker: mark, format: vf,
         label: `Valeur base 100 de ${name(id)} : ${vf(value[mark]!)} fin ${monthName(month())}, contre ${vf(tr[mark]!)} pour le ${TR_LABEL} et ${vf(price[mark]!)} pour le ${PRICE_LABEL}` })}
       ${provenance(s().source, "valeur base 100 calculée à partir des rendements mensuels en décimal", demo)}`
@@ -250,9 +233,8 @@ function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, i
     const rf = (v: number) => pct(v, 0, true)
     const relFigure = root.querySelector<HTMLElement>("#pf-relative")!
     relFigure.innerHTML = `
-      <header class="panel-header"><h2>Performance relative</h2><p class="unit">valeur de la stratégie ÷ valeur de l’indice − 1, en %</p></header>
+      <header class="panel-header"><h2>Performance relative</h2><p class="unit">valeur de la stratégie ÷ valeur de l’indice − 1</p></header>
       ${legend(relSeries)}
-      <p class="readout" aria-hidden="true">Fin ${escape(monthName(month()))} : ${rf(relTr[mark]!)} contre les dividendes réinvestis · ${rf(relPrice[mark]!)} contre le prix</p>
       ${lineChart({ width, height: narrow ? 180 : 200, months: axis, series: relSeries, zero: true, marker: mark, format: rf,
         label: `Performance relative de ${name(id)} fin ${monthName(month())} : ${rf(relTr[mark]!)} contre le ${TR_LABEL}` })}
       ${provenance(s().source, "écart relatif en % entre les valeurs base 100", demo)}`
@@ -264,8 +246,7 @@ function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, i
     const weight = rows.reduce((a, h) => a + h.weightPct, 0), contribution = rows.reduce((a, h) => a + h.contribution, 0)
     const title = side === "long" ? `${rows.length} longs` : `${rows.length} shorts`
     const row = (h: Holding) => `<tr class="${losers.has(h.ticker) ? "alert-row" : ""}">
-      <th scope="row"><span class="holding-name">${escape(h.name)}</span>${h.monthsHeld === 1 && state.k > 0 ? ' <span class="badge">entré</span>' : ""}<small class="ticker">${escape(h.ticker)}</small></th>
-      <td class="classification">${escape(h.sector)}</td><td class="classification">${escape(h.country)}</td>
+      <th scope="row"><span class="holding-name">${escape(h.name)}</span>${h.monthsHeld === 1 && state.k > 0 ? ' <span class="badge">entré</span>' : ""}<small class="ticker">${escape(h.ticker)} · ${escape(sectorLabel(h.sector))} · ${escape(countryLabel(h.country))}</small></th>
       <td class="number">${num(h.weightPct, 2)} %</td>
       <td class="number ${tone(h.returnEur)}">${pct(h.returnEur, 1, true)}</td>
       <td class="number ${tone(h.contribution)}">${pts(h.contribution)}${trimmedIntraMonth(h) ? '<sup class="trim-mark" title="Ligne rognée au plafond en cours de mois">*</sup>' : ""}</td>
@@ -274,10 +255,10 @@ function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, i
     return `<section class="panel" aria-labelledby="pf-${side}-title">
       <header class="panel-header panel-heading"><h2 id="pf-${side}-title">${title}</h2><span class="unit">poids au rebalancement du ${escape(day(p.rebalanceDate))}</span></header>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Jambe ${side === "long" ? "longue" : "short"}">
-        <table class="holdings-table"><thead><tr><th scope="col">Titre</th><th scope="col" class="classification">Secteur</th><th scope="col" class="classification">Pays</th>
-          <th scope="col" class="number">Poids</th><th scope="col" class="number">Rdt du mois</th><th scope="col" class="number">Contribution</th><th scope="col" class="number" title="Mois consécutifs dans la jambe, mois courant compris">Mois</th></tr></thead>
+        <table class="holdings-table"><thead><tr><th scope="col">Titre</th>
+          <th scope="col" class="number">Poids</th><th scope="col" class="number">Rendement</th><th scope="col" class="number">Contribution</th><th scope="col" class="number" title="Mois consécutifs dans la jambe, mois courant compris">Mois</th></tr></thead>
         <tbody>${rows.map(row).join("")}</tbody>
-        <tfoot><tr><th scope="row">Total de la jambe</th><td class="classification"></td><td class="classification"></td><td class="number">${num(weight, 1)} %</td><td></td>
+        <tfoot><tr><th scope="row">Total de la jambe</th><td class="number">${num(weight, 1)} %</td><td></td>
           <td class="number ${tone(contribution)}">${pts(contribution)}</td><td></td></tr></tfoot></table>
       </div>
       ${trimmed.length ? `<p class="muted small trim-note">* Ligne rognée au plafond de ${num(capPct(), 0)} % du capital en cours de mois : le moteur suit les poids jour par jour et réduit la ligne dès qu’elle dépasse le plafond. Sa contribution n’est donc plus poids × rendement (${trimmed.map((h) => `${escape(h.name)} : ${pts(h.contribution, 1)} au lieu de ${pts((h.side === "long" ? 1 : -1) * h.weightPct / 100 * h.returnEur, 1)}`).join(" ; ")}).</p>` : ""}

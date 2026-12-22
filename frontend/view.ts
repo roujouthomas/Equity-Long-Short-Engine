@@ -11,10 +11,10 @@ function pageControls(count: number, page: number) {
   const pages = Math.max(1, Math.ceil(count / pageSize))
   const start = count ? page * pageSize + 1 : 0
   return `
-    <span role="status">${start}–${Math.min(start + pageSize - 1, count)} of ${count}</span>
+    <span role="status">${start}–${Math.min(start + pageSize - 1, count)} sur ${count}</span>
     ${pages > 1 ? `<div class="page-buttons">
-      <button type="button" data-step="-1" ${page === 0 ? "disabled" : ""}>Previous</button>
-      <button type="button" data-step="1" ${page + 1 >= pages ? "disabled" : ""}>Next</button>
+      <button type="button" data-step="-1" ${page === 0 ? "disabled" : ""}>Précédent</button>
+      <button type="button" data-step="1" ${page + 1 >= pages ? "disabled" : ""}>Suivant</button>
     </div>` : ""}`
 }
 
@@ -26,7 +26,7 @@ export function connectTable<T>(root: HTMLElement, rows: () => T[], render: (row
   function update() {
     const items = rows()
     body.innerHTML = items.slice(page * pageSize, (page + 1) * pageSize).map(render).join("")
-      || `<tr><td class="empty" colspan="${columns}">No issuers found.</td></tr>`
+      || `<tr><td class="empty" colspan="${columns}">Aucune société trouvée.</td></tr>`
     footer.innerHTML = pageControls(items.length, page)
   }
 

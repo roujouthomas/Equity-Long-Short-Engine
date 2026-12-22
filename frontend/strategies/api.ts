@@ -39,20 +39,21 @@ export async function loadStrategies(): Promise<Loaded> {
   try {
     const strategies = await getJson<StrategiesResponse>("api/strategies")
     if (!Array.isArray(strategies.strategies)) throw new Error("Réponse inattendue")
-    const [A, B, universe] = await Promise.all([
-      getJson<SeriesResponse>("api/strategies/A/series"),
-      getJson<SeriesResponse>("api/strategies/B/series"),
+    const ids = strategies.strategies.map((s) => s.id)
+    const [list, universe] = await Promise.all([
+      Promise.all(ids.map((id) => getJson<SeriesResponse>(`api/strategies/${id}/series`))),
       getJson<UniverseResponse>("api/universe").catch((): UniverseResponse => ({ ...strategies, available: false })),
     ])
-    const prerecorded = [strategies, A, B].some((r) => r.prerecorded)
-    return { mode: prerecorded ? "prerecorded" : "live", strategies, series: { A, B }, universe }
+    const series = Object.fromEntries(ids.map((id, i) => [id, list[i]!])) as Record<StrategyId, SeriesResponse>
+    const prerecorded = [strategies, ...list].some((r) => r.prerecorded)
+    return { mode: prerecorded ? "prerecorded" : "live", strategies, series, universe }
   } catch {
     return { mode: "demo", strategies: demoStrategies(), series: { A: demoSeries("A"), B: demoSeries("B") }, universe: demoUniverse() }
   }
 }
 
 let shared: Promise<Loaded> | undefined
-/** Chargement unique, partagé par les onglets Stratégies et Portefeuille. */
+/** Chargement unique, partagé par toutes les pages. */
 export const strategiesData = () => shared ??= loadStrategies()
 
 /** Positions d’un mois de détention : API locale, JSON statique du build, ou démo (positions_v3.json embarqué). */

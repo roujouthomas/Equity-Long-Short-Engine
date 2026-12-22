@@ -1,6 +1,6 @@
 // Statistiques du rapport client, calculées à partir des rendements mensuels. Fonctions pures, testées dans stats.test.ts.
 // Convention : rendements mensuels en décimal (0,01 = 1 %) ; résultats en décimaux annuels, sauf mention.
-import { annualisedReturn, baseValue, maxDrawdown, sharpe } from "../strategies/calc.ts"
+import { annualisedReturn, baseValue, maxDrawdown, sharpe, sortino } from "../strategies/calc.ts"
 
 /** Volatilité annualisée : écart-type mensuel (n − 1) × √12, en décimal. */
 export function annualisedVolatility(returns: readonly number[]): number {
@@ -21,6 +21,7 @@ export type ReportStats = {
   annualReturn: number
   volatility: number
   sharpe: number
+  sortino: number
   maxDrawdown: number
   worstMonth: number
   positiveShare: number
@@ -32,6 +33,7 @@ export function reportStats(returns: readonly number[], riskFree: readonly numbe
     annualReturn: annualisedReturn(returns),
     volatility: annualisedVolatility(returns),
     sharpe: sharpe(returns, riskFree),
+    sortino: sortino(returns, riskFree),
     maxDrawdown: maxDrawdown(baseValue(returns)),
     worstMonth: worstMonth(returns),
     positiveShare: positiveShare(returns),

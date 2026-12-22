@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import type { GridResponse } from "../types.ts"
 import {
-  availableAtCap, betaOk, capOptions, choiceOf, exactStats, heatmap, indexGrid, neighbours, options, pickA, pickB, rank, returnAtSpread, rowOf, sharpeAtSpread,
+  availableAtCap, betaOk, capOptions, choiceOf, exactStats, criteriaOf, findWeights, heatmap, indexGrid, neighbours, options, pillarsOf, pickA, pickB, rank, returnAtSpread, rowOf, sharpeAtSpread,
   strategyOf, structureIndex, weightBounds, weightsIndex,
 } from "./grid.ts"
 
@@ -61,6 +61,26 @@ test("structure et jeu de poids retrouvés par leurs valeurs", () => {
   assert.equal(weightsIndex(g, 20, 40), -1)
   assert.deepEqual(options(g, "minHoldMonths"), [0, 3])
   assert.deepEqual(weightBounds(g), { min: 10, max: 50, step: 5 })
+})
+
+test("critère et pilier ajoutés par le moteur : pris en compte sans changer le front", () => {
+  const g = tiny()
+  g.dimensions.structures = g.dimensions.structures.flatMap((s) => [{ ...s, sectorCapPct: 20 }, { ...s, sectorCapPct: 30 }])
+  assert.ok(criteriaOf(g).includes("sectorCapPct"))
+  assert.equal(structureIndex(g, { ...g.dimensions.structures[3]! }), 3)
+  // Quatre piliers : qualité au milieu, momentum reste le dernier.
+  const w = (lowRisk: number, dividendYield: number, quality: number) => {
+    const { momentum, ...first } = { lowRisk, dividendYield, quality, momentum: 100 - lowRisk - dividendYield - quality }
+    return { ...first, momentum }
+  }
+  g.dimensions.weights = [w(20, 30, 10), w(20, 30, 20), w(25, 30, 20)]
+  assert.deepEqual(pillarsOf(g), ["lowRisk", "dividendYield", "quality", "momentum"])
+  assert.equal(findWeights(g, w(20, 30, 20)), 1)
+  assert.equal(findWeights(g, w(20, 35, 20)), -1)
+  const rows = (current: Record<string, number>) => heatmap(g, 0, 0, current).cells.flat().filter((c) => c.row !== null).map((c) => c.row)
+  assert.deepEqual(rows(w(20, 30, 10)), [0])
+  assert.deepEqual(rows(w(20, 30, 20)), [1, 2])
+  assert.equal(neighbours(g, 1).count, 1)
 })
 
 test("Sharpe et rendement recalculés pour un autre spread", () => {

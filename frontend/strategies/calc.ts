@@ -76,6 +76,17 @@ export function sharpe(returns: readonly number[], riskFree: readonly number[]):
   return (mean * 12) / (Math.sqrt(variance) * Math.sqrt(12))
 }
 
+/**
+ * Sortino annualisé : moyenne de l’excès au taux sans risque × 12, divisée par la volatilité baissière,
+ * soit la racine de la moyenne des min(excès, 0)² sur tous les mois, × √12. NaN sans aucun mois sous le taux sans risque.
+ */
+export function sortino(returns: readonly number[], riskFree: readonly number[]): number {
+  const excess = returns.map((r, i) => r - riskFree[i]!)
+  const mean = excess.reduce((a, b) => a + b, 0) / excess.length
+  const downside = Math.sqrt(excess.reduce((a, b) => a + Math.min(b, 0) ** 2, 0) / excess.length)
+  return downside > 0 ? (mean * 12) / (downside * Math.sqrt(12)) : Number.NaN
+}
+
 /** Frais en % du capital par an → M€ par an pour un capital donné en M€. */
 export const percentToMillions = (percentPerYear: number, capitalMillions: number) =>
   percentPerYear / 100 * capitalMillions

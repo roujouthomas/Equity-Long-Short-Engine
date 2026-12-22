@@ -1,7 +1,7 @@
 // Profil de risque du client et règle de recommandation (issue #11). Fonctions pures, testées dans profile.test.ts.
 //
 // Règle (validée avec l’équipe) :
-//   prudent    : horizon < 3 ans OU perte maximale acceptable < 10 %                         → B (cible de volatilité 6 %/an)
+//   prudent    : horizon < 3 ans OU perte maximale acceptable < 10 %                         → B (cible de volatilité)
 //   dynamique  : horizon ≥ 5 ans ET perte acceptable ≥ 20 % ET objectif « performance »       → A
 //   équilibré  : tous les autres cas                                                          → B
 // Le profil prudent est testé en premier : une contrainte de prudence l’emporte sur l’objectif.
@@ -64,21 +64,23 @@ const fr = (value: number, digits = 1) =>
 
 /**
  * @param maxDrawdowns max drawdown historique de chaque stratégie, en décimal (≤ 0, −0,135 = −13,5 %).
+ * @param volTargetPct cible de volatilité de B, en % par an ; null si elle n’en a pas.
  */
-export function recommend(a: ClientAnswers, maxDrawdowns: Record<StrategyId, number>): Recommendation {
+export function recommend(a: ClientAnswers, maxDrawdowns: Record<StrategyId, number>, volTargetPct: number | null = null): Recommendation {
   const profile = riskProfile(a)
   const strategy = STRATEGY_FOR_PROFILE[profile]
   const reasons: string[] = []
+  const drawdowns = `Perte maximale passée : ${fr(maxDrawdowns.A * 100)} % pour A, ${fr(maxDrawdowns.B * 100)} % pour B.`
   if (profile === "prudent") {
     if (a.horizonYears < RULE.prudentHorizonYears) reasons.push(`Horizon de ${fr(a.horizonYears)} an${a.horizonYears >= 2 ? "s" : ""}, inférieur à ${RULE.prudentHorizonYears} ans.`)
     if (a.maxLossPct < RULE.prudentMaxLossPct) reasons.push(`Perte acceptable de ${fr(a.maxLossPct)} %, inférieure à ${RULE.prudentMaxLossPct} %.`)
-    reasons.push("La stratégie B réduit son exposition quand la volatilité dépasse sa cible de 6 %/an.")
+    reasons.push(volTargetPct === null ? drawdowns : `La stratégie B réduit son exposition quand la volatilité dépasse sa cible de ${fr(volTargetPct)} %/an.`)
   } else if (profile === "dynamique") {
     reasons.push(`Horizon d’au moins ${RULE.dynamicHorizonYears} ans, perte acceptable d’au moins ${RULE.dynamicMaxLossPct} % et objectif de performance.`)
-    reasons.push("La stratégie A maximise le Sharpe sans limite de drawdown : pertes passées plus profondes que B.")
+    reasons.push(`La stratégie A est choisie pour son Sharpe, sans limite de drawdown. ${drawdowns}`)
   } else {
     reasons.push(`Ni contrainte de prudence (horizon ≥ ${RULE.prudentHorizonYears} ans, perte acceptable ≥ ${RULE.prudentMaxLossPct} %), ni ensemble des critères dynamiques.`)
-    reasons.push("La stratégie B offre un Sharpe proche de A avec un drawdown historique environ deux fois plus faible.")
+    reasons.push(drawdowns)
   }
   return { profile, strategy, reasons, lossExceeded: lossExceeded(a.maxLossPct, maxDrawdowns[strategy]) }
 }

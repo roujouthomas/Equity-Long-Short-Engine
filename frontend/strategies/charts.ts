@@ -9,6 +9,8 @@ export type LineSeries = {
   /** Classe CSS de couleur (série) : s-a, s-b, s-index, s-universe. */
   tone: string
   dashed?: boolean
+  /** Nom court écrit au bout de la courbe. */
+  end?: string
 }
 
 export type LineChartOptions = {
@@ -25,6 +27,8 @@ export type LineChartOptions = {
   marker?: number
   format: (value: number) => string
   label: string
+  /** Remplit l’aire entre les courbes pleines et zéro (pertes). */
+  area?: boolean
 }
 
 const margin = { top: 12, right: 14, bottom: 26, left: 50 }
@@ -49,7 +53,8 @@ const path = (points: ([number, number] | null)[]) => {
 }
 
 export function lineChart(o: LineChartOptions): string {
-  const plotW = Math.max(60, o.width - margin.left - margin.right)
+  const right = o.series.some((s) => s.end) ? 14 + 7 * Math.max(...o.series.map((s) => s.end?.length ?? 0)) : margin.right
+  const plotW = Math.max(60, o.width - margin.left - right)
   const plotH = o.height - margin.top - margin.bottom
   const all = o.series.flatMap((s) => s.values.filter((v): v is number => v !== null && Number.isFinite(v)))
   let [min, max] = [Math.min(...all), Math.max(...all)]
@@ -73,11 +78,24 @@ export function lineChart(o: LineChartOptions): string {
   const zero = o.zero && !o.log ? `<line class="axis" x1="${margin.left}" x2="${margin.left + plotW}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/>` : ""
   const mark = o.marker === undefined || o.marker < 0 || o.marker >= n ? ""
     : `<line class="month-mark" x1="${x(o.marker).toFixed(1)}" x2="${x(o.marker).toFixed(1)}" y1="${margin.top}" y2="${margin.top + plotH}"/>`
-  const lines = o.series.map((s) => `<path class="line ${s.tone}${s.dashed ? " dashed" : ""}" d="${path(s.values.map((v, i) => v === null || !Number.isFinite(v) ? null : [x(i), y(v)]))}"/>`).join("")
+  const lines = o.series.map((s) => {
+    const points = s.values.map((v, i): [number, number] | null => v === null || !Number.isFinite(v) ? null : [x(i), y(v)])
+    const fill = o.area && !s.dashed ? `<path class="area ${s.tone}" d="${path(points)}L${x(n - 1).toFixed(1)},${y(0).toFixed(1)}L${x(0).toFixed(1)},${y(0).toFixed(1)}Z"/>` : ""
+    return `${fill}<path class="line ${s.tone}${s.dashed ? " dashed" : ""}" d="${path(points)}"/>`
+  }).join("")
+  // Étiquettes en bout de courbe, écartées d’au moins une ligne de texte.
+  const ends = o.series.flatMap((s) => {
+    const last = s.values.at(-1)
+    return s.end && last != null && Number.isFinite(last) ? [{ text: s.end, tone: s.tone, y: y(last), at: y(last) }] : []
+  }).sort((a, b) => a.y - b.y)
+  ends.forEach((e, i) => { if (i) e.at = Math.max(e.at, ends[i - 1]!.at + 15) })
+  const overflow = ends.length ? Math.max(0, ends.at(-1)!.at - (margin.top + plotH)) : 0
+  const endLabels = ends.map((e) => `<circle class="end ${e.tone}" cx="${x(n - 1).toFixed(1)}" cy="${e.y.toFixed(1)}" r="4"/>
+    <text class="end-label" x="${(x(n - 1) + 9).toFixed(1)}" y="${(e.at - overflow).toFixed(1)}" dominant-baseline="middle">${escape(e.text)}</text>`).join("")
 
-  return `<svg class="chart" viewBox="0 0 ${o.width} ${o.height}" width="${o.width}" height="${o.height}" role="img" aria-label="${escape(o.label)}"
+  return `<svg class="chart" viewBox="0 0 ${o.width} ${o.height}" width="${o.width}" height="${o.height}" role="img" tabindex="0" aria-label="${escape(o.label)}"
     data-left="${margin.left}" data-plot-width="${plotW}" data-top="${margin.top}" data-plot-height="${plotH}">
-    ${band}${grid}${xTicks}${zero}${mark}${lines}
+    ${band}${grid}${xTicks}${zero}${mark}${lines}${endLabels}
     <line class="cursor" x1="0" x2="0" y1="${margin.top}" y2="${margin.top + plotH}" visibility="hidden"/>
     <rect class="hit" x="${margin.left}" y="${margin.top}" width="${plotW}" height="${plotH}"/>
   </svg>`
@@ -86,36 +104,54 @@ export function lineChart(o: LineChartOptions): string {
 const monthFormat = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" })
 export const monthName = (month: string) => monthFormat.format(new Date(`${month}-01T00:00:00Z`))
 
-/** Lecture au survol (ou au doigt) : ligne verticale et valeurs du mois le plus proche. */
+/** Lecture au survol, au doigt ou aux flèches du clavier : ligne verticale et infobulle du mois le plus proche. */
 export function attachReadout(figure: HTMLElement, months: string[], series: LineSeries[], format: (v: number) => string) {
   const svg = figure.querySelector<SVGSVGElement>("svg.chart")
-  const readout = figure.querySelector<HTMLElement>(".readout")
-  if (!svg || !readout) return
+  if (!svg) return
   const left = Number(svg.dataset.left), plotW = Number(svg.dataset.plotWidth)
   const cursor = svg.querySelector<SVGLineElement>(".cursor")!
-  const idle = readout.innerHTML
-  const show = (event: PointerEvent) => {
-    const box = svg.getBoundingClientRect()
-    const px = (event.clientX - box.left) * (svg.viewBox.baseVal.width / box.width)
-    const i = Math.round((px - left) / plotW * (months.length - 1))
-    if (i < 0 || i >= months.length) return
-    const cx = left + i / Math.max(1, months.length - 1) * plotW
+  const last = months.length - 1
+  const frame = document.createElement("div")
+  frame.className = "chart-frame"
+  svg.replaceWith(frame)
+  const tip = document.createElement("div")
+  tip.className = "tooltip"
+  tip.setAttribute("role", "status")
+  tip.hidden = true
+  frame.append(svg, tip)
+  let index = last
+  const show = (i: number) => {
+    index = Math.min(last, Math.max(0, i))
+    const cx = left + index / Math.max(1, last) * plotW
     cursor.setAttribute("x1", String(cx))
     cursor.setAttribute("x2", String(cx))
     cursor.setAttribute("visibility", "visible")
-    readout.innerHTML = `<strong>${escape(monthName(months[i]!))}</strong>` + series.map((s) => {
-      const v = s.values[i]
-      return `<span><i class="key ${s.tone}${s.dashed ? " dashed" : ""}" aria-hidden="true"></i>${escape(s.label)} ${v === null || v === undefined ? "—" : escape(format(v))}</span>`
+    tip.innerHTML = `<strong>${escape(monthName(months[index]!))}</strong>` + series.map((s) => {
+      const v = s.values[index]
+      return `<span><i class="key ${s.tone}${s.dashed ? " dashed" : ""}" aria-hidden="true"></i><b>${v == null ? "—" : escape(format(v))}</b> ${escape(s.label)}</span>`
     }).join("")
+    tip.hidden = false
+    const px = cx * (svg.getBoundingClientRect().width / svg.viewBox.baseVal.width)
+    const room = frame.clientWidth - tip.offsetWidth
+    tip.style.left = `${Math.max(0, Math.min(room, px + 14 + tip.offsetWidth > frame.clientWidth ? px - 14 - tip.offsetWidth : px + 14))}px`
   }
-  const hide = () => {
-    cursor.setAttribute("visibility", "hidden")
-    readout.innerHTML = idle
+  const hide = () => { cursor.setAttribute("visibility", "hidden"); tip.hidden = true }
+  const point = (event: Event) => {
+    const box = svg.getBoundingClientRect()
+    const px = ((event as PointerEvent).clientX - box.left) * (svg.viewBox.baseVal.width / box.width)
+    show(Math.round((px - left) / plotW * last))
   }
   const hit = svg.querySelector(".hit")!
-  hit.addEventListener("pointermove", show as EventListener)
-  hit.addEventListener("pointerdown", show as EventListener)
+  hit.addEventListener("pointermove", point)
+  hit.addEventListener("pointerdown", point)
   hit.addEventListener("pointerleave", hide)
+  svg.addEventListener("blur", hide)
+  svg.addEventListener("keydown", (event) => {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0
+    if (!step) return
+    event.preventDefault()
+    show(tip.hidden ? index : index + step)
+  })
 }
 
 export type BarGroup = { year: number; bars: { tone: string; label: string; value: number }[]; markers: { tone: string; label: string; value: number }[] }

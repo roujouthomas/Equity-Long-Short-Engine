@@ -1,6 +1,6 @@
 # Long/short equity bêta-neutre sur le STOXX 600
 
-Projet de l'atelier de Centrale Marseille : deux stratégies long/short sur le STOXX 600, couvertes en bêta par un future sur l'indice, avec un short à ESTER + 40 bps et un spread de 4 bps. A maximise le Sharpe (1,03 en échantillon, après frais) ; B maximise le Sharpe avec un drawdown limité (Sharpe 1,07, max drawdown −14 %). En validation glissante, sans regard vers le futur, le Sharpe tombe à 0,40 et 0,44 ; l'univers est celui des titres actuels du STOXX 600 (biais du survivant).
+Projet de l'atelier de Centrale Marseille : deux stratégies long/short sur le STOXX 600, couvertes en bêta par un future sur l'indice, avec un short à ESTER + 40 bps et un spread de 4 bps. A maximise le Sharpe ; B maximise le Sharpe avec un drawdown limité. Les chiffres à jour (Sharpe en échantillon et en validation glissante, Sortino, drawdown, frais) sont sur la page d'accueil de l'application, calculés à partir de l'API. Ils sont optimistes : réglages choisis sur la période présentée, et univers des titres actuels du STOXX 600 (biais du survivant).
 
 Tout le projet est dans [`long_short_stoxx600/`](long_short_stoxx600/) : notebooks d'extraction et de moteur, PDF des fiches des stratégies, résultats, tests et données de l'API. Voir son [README](long_short_stoxx600/README.md).
 
@@ -25,11 +25,22 @@ npm ci
 npm run dev
 ```
 
-Ouvrez l’adresse locale affichée par Vite. **Investment** compare le portefeuille fictif à son indice de référence par titre, secteur et pays. **Research** permet de filtrer l’univers et d’ouvrir les fiches FMP. En local, Vite démarre avec le serveur de données et lui transmet la requête `/api/workshop.json`.
+Ouvrez l’adresse locale affichée par Vite.
+
+| Page | Contenu |
+| --- | --- |
+| **Accueil** | A et B face à l’indice, validation glissante, construction du portefeuille |
+| **Stratégies** | Performance, risque, frais, réglages et limites de chaque stratégie |
+| **Matrice** | Tous les candidats de la grille ; les critères sont lus dans la réponse de `/api/grid` |
+| **Portefeuille** | Positions, attribution et mouvements, mois par mois |
+| **Rapport client** | Profil de risque et rapport A4 à exporter en PDF |
+| **Titres**, **Portefeuille fictif** | Données du kit de départ : fiches FMP et portefeuille d’exemple |
+
+`Ctrl K` (ou `⌘ K`) ouvre la recherche : page, stratégie, mois ou société. En local, Vite démarre avec le serveur de données et lui transmet la requête `/api/workshop.json`.
 
 | Dossier | Rôle |
 | --- | --- |
-| `frontend/` | Navigation, tableau de bord, fiches émetteurs et types du JSON de l’API |
+| `frontend/` | Pages, menu (`shell.ts`, `nav.ts`), libellés français (`labels.ts`) et types du JSON de l’API |
 | `backend/` | API Python, validation des CSV, calcul des expositions et export JSON |
 | `data/research/` | Instantané CSV et dictionnaire |
 
