@@ -61,7 +61,7 @@ Cette grille se limite à la pondération inverse de la vol, sans détention min
 3. L'examen des pires mois de 2019-2026 a fait ajouter la taille et le short au bêta, réglés sur 2011-2018 (40 essais de plus). La période 2019-2026 n'est donc plus un test vierge pour ces deux critères.
 4. Poids 35/30/35 : le repère déjà dans le dépôt, non optimisé. Les 24 jeux de poids voisins ont un Sharpe entre 1,41 et 1,70.
 
-Écartés, car sans apport sur 2011-2018 : momentum résiduel, momentum ajusté du risque, plus haut sur 52 semaines, volatilité idiosyncratique, rendements extrêmes (« loterie »), croissance du dividende. Les fondamentaux (PER, EV/EBITDA, FCF) ne commencent qu'en 2023 dans l'extraction : trop court.
+Écartés, car moins bons que les critères existants sur 2011-2018 : momentum résiduel, momentum ajusté du risque, plus haut sur 52 semaines, volatilité idiosyncratique, rendements extrêmes (« loterie »), croissance du dividende. Les fondamentaux (PER, EV/EBITDA, FCF) ne commencent qu'en 2023 dans l'extraction : trop court.
 
 ## 6. Robustesse de A proposée (Sharpe brut 2011-2026 ; 1,65 au départ)
 
