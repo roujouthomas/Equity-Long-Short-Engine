@@ -9,7 +9,7 @@ import numpy as np
 
 from .core import run
 from .data import EXTRACTED_ON, PROVIDER
-from .market import score_np
+from .market import pillar_arrays, score_from
 
 def r6(x):
     return round(float(x), 6)
@@ -28,8 +28,8 @@ def positions_body(engine, candidates, **run_options):
     for sid, cand in candidates.items():
         res = run(engine, cand, **run_options)
         mo, sim = res.monthly, res.sim
-        score = score_np(m, cand.weights, cand.low_risk, cand.momentum)
-        lv, dy, mm = m.lv_z[cand.low_risk], m.dy_z, m.mo_z[cand.momentum]
+        lv, dy, mm = pillar_arrays(m, cand.low_risk, cand.momentum, cand.sector_neutral, cand.min_cap_bn)
+        score = score_from(cand.weights, (lv, dy, mm))
         holdings = []
         for k, row in enumerate(sim.rows):
             t, c = sim.targets[k], sim.contrib[k]

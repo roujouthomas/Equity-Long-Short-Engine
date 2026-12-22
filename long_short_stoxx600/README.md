@@ -14,6 +14,8 @@ Deux stratégies (A : Sharpe ; B : Sharpe avec drawdown limité), paramètres fi
 
 Résultats en échantillon, après frais : A Sharpe 1,03 ; B Sharpe 1,07 (corrigés du double comptage du dividende de la couverture, issue #18 ; la fiche PDF porte encore 1,20 et 1,23). Validation glissante sans regard vers le futur : 0,40 et 0,44. Univers = titres actuels du STOXX 600 (biais du survivant). Détails dans la fiche.
 
+**Remplaçantes proposées (22 décembre 2026).** Quatre critères de plus (neutralité sectorielle, 60 titres par jambe, taille minimale, short au bêta de la jambe longue) divisent la perte maximale par deux environ : voir [`docs/analyse_criteres_2026-12-22.md`](docs/analyse_criteres_2026-12-22.md). A et B officielles sont inchangées.
+
 ## Module moteur
 
 ```python

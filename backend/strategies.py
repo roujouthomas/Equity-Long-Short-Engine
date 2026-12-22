@@ -23,6 +23,7 @@ PROJECT = ROOT / "long_short_stoxx600"
 RETS = PROJECT / "resultats" / "rets_v3.csv"
 POSITIONS = PROJECT / "resultats" / "positions_v3.json"
 GRID = PROJECT / "resultats" / "grille_v3.json"
+EXTENDED_GRID = PROJECT / "resultats" / "grille_v4.json"
 BENCHMARK = PROJECT / "data" / "stoxx600_extraction" / "benchmark_monthly.csv.gz"
 OUTPUT = ROOT / "dist" / "api"
 
@@ -393,7 +394,7 @@ def _month(p, strategy_id, month, envelope):
 
 # --- Grille et candidats hors A et B (module moteur, calcul à la demande) ----------
 
-@functools.lru_cache(maxsize=1)
+@functools.lru_cache(maxsize=2)
 def _grid(path=GRID):
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -403,6 +404,13 @@ def grid_response():
     if not GRID.is_file():
         raise ApiError(404, "Grille absente : lancer long_short_stoxx600/resultats/export_grille_v3.py.")
     return _grid()
+
+
+def extended_grid_response():
+    """Matrice élargie du 22 décembre 2026, au même format, avec sharpeCorrected et sortino (backend/API.md)."""
+    if not EXTENDED_GRID.is_file():
+        raise ApiError(404, "Matrice élargie absente : lancer long_short_stoxx600/resultats/export_grille_v4.py.")
+    return _grid(EXTENDED_GRID)
 
 
 def _month_param(query):
@@ -482,6 +490,8 @@ def _route(data, path, query):
         return universe_response()
     if path == "/api/grid":
         return grid_response()
+    if path == "/api/grid/extended":
+        return extended_grid_response()
     parts = path.split("/")
     if path == "/api/compositions" or (len(parts) in (5, 6) and parts[:3] == ["", "api", "strategies"] and parts[4] == "composition"):
         from . import compositions

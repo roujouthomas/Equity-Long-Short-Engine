@@ -45,6 +45,17 @@ beta1y.mom12_1_rev1m.ivol.h0.w20-35-45.none
 
 Septième champ facultatif : plafond de la jambe short en %, `.s6` ou `.s7` (absent = 10 %, comme la jambe longue).
 
+Champs facultatifs de la matrice élargie (22 décembre 2026), dans cet ordre après les précédents :
+
+| Champ | Sens | Absent |
+| --- | --- | --- |
+| `.n40`, `.n60` | titres par jambe | 20 |
+| `.sec` | scores centrés par secteur | non centrés |
+| `.cap1` | titres d'au moins 1 Md EUR de capitalisation reconstituée à la date du signal | pas de filtre |
+| `.xb` | jambe short réduite pour égaler le bêta de la jambe longue | 100 % du capital |
+
+Exemple : `beta1y.mom12_1_rev1m.ivol.h0.w35-30-35.vt6.n60.sec.cap1.xb`.
+
 A = `beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4` ; B = la même avec `vt10_cb4` (grille du 21 décembre 2026, notebook §24). Avant : `…w20-35-45.none` et `…vt6` (fiche du 13 décembre).
 
 Les deux règles « réduction après perte » du notebook (§24, drawdown entre 3 et 10 % et entre 5 et 15 %) ne sont pas dans la grille (issue #16) : B ne les retient pas, et elles grossiraient l'export de moitié.
@@ -61,6 +72,7 @@ Le formulaire du PM ne propose que des valeurs de la grille : poids de 10 % à 5
 | `/api/strategies/{ref}/positions` | `PositionsIndexResponse` : mois disponibles | portefeuille |
 | `/api/strategies/{ref}/positions?month=AAAA-MM` | `PositionsResponse` : lignes, entrées et sorties, couverture | portefeuille |
 | `/api/grid` | `GridResponse` : tous les candidats en colonnes, A et B, Sharpe en validation glissante (voir ci-dessous) | grille |
+| `/api/grid/extended` | matrice élargie, même format que `/api/grid` (voir ci-dessous) | grille |
 | `/api/universe` | `UniverseResponse` : univers actuel équipondéré | comparaison |
 | `/api/strategies/{ref}/composition/s{spread}-c{plafond}` | `CompositionResponse` : série, attribution et positions de **tous** les mois, statistiques | portefeuille, rapport (candidat figé) |
 | `/api/compositions` | `CompositionIndexResponse` : compositions servies sans le moteur (A, B, candidats figés) | savoir si un candidat est disponible sur la démo publiée |
@@ -78,6 +90,17 @@ Format décidé dans l'issue #16. Le type `GridResponse` de `frontend/types.ts` 
 - **Moteur et règles.** `engine` vaut `monthly-approx` ; `rules` reprend les hypothèses de frais, de bêta et de devise de l'export (`convertToEur`).
 - **A et B au moteur exact.** Le bloc facultatif `dailyExact` donne les statistiques de A et B simulées par le module moteur (quotidien exact) pour plusieurs plafonds par titre (`capsPct` : 5, 7,5, 10, 15 et 20 %). À 10 %, il retrouve la fiche (Sharpe 1,03 et 1,07, après la correction du dividende de la PR #21). Le formulaire propose ces plafonds pour A et B ; les autres candidats n'existent qu'au plafond de la grille (10 %). Produit par [`export_plafonds_v3.py`](../long_short_stoxx600/resultats/export_plafonds_v3.py).
 - **Production.** [`long_short_stoxx600/resultats/export_grille_v3.py`](../long_short_stoxx600/resultats/export_grille_v3.py) exécute le notebook v3 (§21 à 24) et écrit `grille_v3.json` (2,3 Mo, 0,5 Mo compressé), en devise locale comme la fiche (issue #17). Le front le charge tant que la route répond `404`. Le backend peut servir ce fichier tel quel, ou le recalculer avec le module moteur dans le même format.
+
+## Matrice élargie : `GET /api/grid/extended`
+
+98 496 candidats (`grille_v4.json`, 12 Mo), au format de `/api/grid`, avec en plus :
+
+- `dimensions.structures[]` : `legSize` (20, 40, 60), `sectorNeutral` (booléen), `minCapBn` (0 ou 1, Md EUR), `shortExposure` (`full` ou `beta`) ;
+- `candidates.sortino` et `candidates.sharpeCorrected`. Ce dernier retire le biais du survivant. Quand `shortExposure` vaut `beta`, le Sharpe brut en profite : classer et comparer avec `sharpeCorrected` ;
+- `selected` : remplaçantes **proposées** de A et B ; `official` : lignes de A et B officielles ;
+- `walkForward.{A,B}` : `sharpeCorrected` et `sortino` en plus.
+
+Seuls les faibles risques `beta1y` et `vol1y_beta1y` sont exportés, en pondération `ivol` et détention `h0`. Produit par [`export_grille_v4.py`](../long_short_stoxx600/resultats/export_grille_v4.py). Analyse : [`analyse_criteres_2026-12-22.md`](../long_short_stoxx600/docs/analyse_criteres_2026-12-22.md).
 
 ## État actuel
 

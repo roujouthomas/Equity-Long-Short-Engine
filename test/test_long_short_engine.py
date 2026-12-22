@@ -318,6 +318,17 @@ class CritereCoupeCircuitEtPlafondShort(unittest.TestCase):
         self.assertAlmostEqual(float(pnl[0]), -0.02 * 1.2, places=6)
         self.assertEqual(float(rogne[0]), 0.0)
 
+    def test_table_de_rognage_propre_a_chaque_marche(self):
+        """Marchés créés et libérés à la suite (Python réutilise leur id) : chacun garde ses propres cours."""
+        from types import SimpleNamespace
+        from long_short_stoxx600.engine.hedge import short_pnl_capped
+        for r in (0.10, 0.20, 0.30, -0.10, -0.20):
+            mk = SimpleNamespace(T=1, M=1, valid_rows=np.array([True]), ps=np.array([0]), pe=np.array([1]),
+                                 pr_d=np.array([[0.0], [r]]), carry=np.zeros((1, 1)), fxf=None, trv=np.array([[r]]))
+            pnl, _ = short_pnl_capped(mk, np.array([[0.02]]), 0.10)
+            self.assertAlmostEqual(float(pnl[0]), -0.02 * r, places=6)
+            del mk
+
 
 @unittest.skipUnless(NUMPY_PANDAS, MSG_NUMPY)
 class IndiceMaison(unittest.TestCase):
