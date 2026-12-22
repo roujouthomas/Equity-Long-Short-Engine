@@ -25,9 +25,9 @@ Le gain sûr est la perte maximale, divisée par deux environ. Le gain de Sharpe
 
 | Critère | Clé | Pourquoi |
 |---|---|---|
-| Short au bêta de la jambe longue | `xb` | Les shorts ont un bêta environ double des longs. À 100 % / 100 %, le portefeuille est vendeur de marché, et le future ne protège pas d'un rebond des titres risqués (novembre 2020). Le short moyen passe à 47 % du capital. |
-| Neutralité sectorielle | `sec` | Un titre est comparé à ceux de son secteur. Sans cela, « faible bêta + dividende » revient à acheter services aux collectivités et télécoms et à vendre la technologie. |
-| 60 titres par jambe | `n60` | Un accident sur un titre pèse trois fois moins. |
+| Short au bêta de la jambe longue | `xb` | Les shorts ont un bêta environ double des longs. À 100 % / 100 %, les jambes sont vendeuses de marché, et le future ne corrige que le bêta moyen. Le short moyen passe à 47 % du capital. Ce critère ne supprime pas le risque de rebond des titres risqués : novembre 2020 reste le pire mois (−7,9 %, contre −7,6 % pour A officielle). |
+| Neutralité sectorielle | `sec` | Un titre est comparé à ceux de son secteur. Sans ce critère, les services aux collectivités font 15 % des longs et 1 % des shorts, l'industrie 11 % et 29 %. Avec lui, l'écart par secteur ne dépasse pas 3 points. |
+| 60 titres par jambe | `n60` | Un accident sur un titre pèse moins : le plus gros short fait 1,3 % du capital en moyenne, contre 7,3 % pour A officielle (réduction du short comprise). |
 | Capitalisation ≥ 1 Md EUR à la date | `cap1` | Zegona (+350 % en un jour, novembre 2023) et Abivax (×6, juillet 2025) étaient minuscules : ils ne sont dans l'univers que parce qu'ils ont monté. Ce filtre n'augmente pas le Sharpe sur 2011-2026 (1,75 sans, 1,65 avec) : il est là pour le réalisme. |
 
 Ce que perd A proposée quand on retire un critère (Sharpe corrigé 2011-2026 ; 1,21 avec tous) : short 100 % 0,97 ; sans secteur 0,92 ; 20 titres 1,06 ; 40 titres 1,27 ; sans filtre de taille 1,25.
