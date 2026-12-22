@@ -56,12 +56,21 @@ export function drawScatter(canvas: HTMLCanvasElement, o: ScatterOptions): Scatt
   }
   ctx.globalAlpha = 1
   const markTone = { a: "--series-a", b: "--series-b", selected: "--text" }
+  const labels: { x: number; y: number; w: number }[] = []
   for (const m of o.marks) {
     ctx.strokeStyle = color(markTone[m.tone]); ctx.lineWidth = m.tone === "selected" ? 2 : 2.5
     ctx.beginPath(); ctx.arc(sx(m.x), sy(m.y), m.tone === "selected" ? 9 : 6, 0, Math.PI * 2); ctx.stroke()
     if (m.tone !== "selected") {
       ctx.fillStyle = color(markTone[m.tone]); ctx.font = `600 14px ${color("--sans")}`; ctx.textAlign = "left"; ctx.textBaseline = "bottom"
-      ctx.fillText(m.label, sx(m.x) + 8, sy(m.y) - 4)
+      // Première place libre : à droite au-dessus, à droite en dessous, à gauche au-dessus, à gauche en dessous.
+      const w = ctx.measureText(m.label).width, left = sx(m.x) - 8 - w, right = sx(m.x) + 8, top = sy(m.y) - 4, low = sy(m.y) + 22
+      const places = [[right, top], [right, low], [left, top], [left, low]] as const
+      const free = places.find(([x, y]) => x >= margin.left && x + w <= o.width && labels.every((l) => x + w < l.x || l.x + l.w < x || Math.abs(y - l.y) > 16)) ?? places[0]
+      labels.push({ x: free[0], y: free[1], w })
+      // Liseré couleur du fond : lisible par-dessus le nuage.
+      ctx.strokeStyle = color("--canvas"); ctx.lineWidth = 4; ctx.lineJoin = "round"
+      ctx.strokeText(m.label, free[0], free[1])
+      ctx.fillText(m.label, free[0], free[1])
     }
   }
 

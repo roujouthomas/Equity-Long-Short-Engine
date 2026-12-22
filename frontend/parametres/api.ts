@@ -23,3 +23,10 @@ export async function loadGrid(): Promise<{ mode: GridMode; grid: GridResponse }
     return { mode: "prerecorded", grid: await fetchGrid(new URL(gridUrl, document.baseURI)) }
   }
 }
+
+const extendedUrl = () => new URL("api/grid/extended", document.baseURI)
+
+/** Matrice élargie : servie par le moteur local seulement ; absente de la démo publiée. */
+export const extendedAvailable = () => fetch(extendedUrl(), { method: "HEAD" })
+  .then((r) => r.ok && (r.headers.get("content-type") ?? "").includes("json"), () => false)
+export const loadExtendedGrid = async (): Promise<{ mode: GridMode; grid: GridResponse }> => ({ mode: "live", grid: await fetchGrid(extendedUrl()) })

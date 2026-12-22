@@ -5,6 +5,8 @@ import type { CandidateKey, GridStructure, GridWeights, StrategyId } from "./typ
 export type Selection = {
   /** Ligne dans la grille (GridResponse.candidates). */
   row: number
+  /** Vrai si le candidat vient de la matrice élargie (GET /api/grid/extended). */
+  extended?: boolean
   /** Clé du candidat, utilisable dans /api/strategies/{clé}/… (backend/API.md). */
   key: CandidateKey
   /** A ou B si le candidat est l’une des deux stratégies retenues, null sinon. */

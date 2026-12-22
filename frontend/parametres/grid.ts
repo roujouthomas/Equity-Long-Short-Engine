@@ -106,7 +106,7 @@ export function neighbours(grid: GridResponse, row: number) {
     const w = grid.dimensions.weights[grid.candidates.weights[r]!]!
     return Object.keys(w0).every((k) => Math.abs(w[k]! - w0[k]!) <= step + 1e-9)
   })
-  const sharpes = near.map((r) => grid.candidates.sharpe[r]!)
+  const sharpes = near.map((r) => scoresOf(grid)[r]!)
   return {
     count: near.length,
     mean: sharpes.length ? sharpes.reduce((a, b) => a + b, 0) / sharpes.length : Number.NaN,
@@ -118,12 +118,13 @@ export function neighbours(grid: GridResponse, row: number) {
 export function rank(grid: GridResponse, row: number) {
   const c = grid.candidates
   const rr = c.riskReduction[row]!
-  const s = c.sharpe[row]!
+  const scores = scoresOf(grid)
+  const s = scores[row]!
   let better = 0, total = 0
   for (let i = 0; i < c.sharpe.length; i++) {
     if (c.riskReduction[i] !== rr) continue
     total++
-    if (c.sharpe[i]! > s) better++
+    if (scores[i]! > s) better++
   }
   return { rank: better + 1, total }
 }
@@ -145,7 +146,7 @@ export function heatmap(grid: GridResponse, structure: number, riskReduction: nu
   const cells: HeatCell[][] = axis.map((lowRisk) => axis.map((dividendYield) => {
     const w = grid.dimensions.weights.findIndex((x) => x[rowKey] === lowRisk && x[columnKey] === dividendYield && held.every((k) => x[k] === current?.[k]))
     const row = w >= 0 ? byWeights.get(w) ?? null : null
-    return { lowRisk, dividendYield, momentum: 100 - lowRisk - dividendYield, row, sharpe: row === null ? null : grid.candidates.sharpe[row]! }
+    return { lowRisk, dividendYield, momentum: 100 - lowRisk - dividendYield, row, sharpe: row === null ? null : scoresOf(grid)[row]! }
   }))
   const values = cells.flat().map((c) => c.sharpe).filter((v): v is number => v !== null)
   return { axis, cells, min: Math.min(...values), max: Math.max(...values) }
@@ -183,8 +184,20 @@ export function pickB(grid: GridResponse, drawdownTarget = grid.rules.drawdownTa
 }
 
 /** A ou B si la ligne est l’une des deux stratégies retenues. */
-export const strategyOf = (grid: GridResponse, row: number): StrategyId | null =>
-  grid.selected.A === row ? "A" : grid.selected.B === row ? "B" : null
+export const strategyOf = (grid: GridResponse, row: number): StrategyId | null => {
+  const official = officialRows(grid)
+  return official.A === row ? "A" : official.B === row ? "B" : null
+}
+
+/** Lignes de A et de B officielles : `official` dans la matrice élargie, `selected` sinon. */
+export const officialRows = (grid: GridResponse) => grid.official ?? grid.selected
+
+/** A ou B si la ligne est une remplaçante proposée (matrice élargie), et non une stratégie officielle. */
+export const proposalOf = (grid: GridResponse, row: number): StrategyId | null =>
+  !grid.official || strategyOf(grid, row) ? null : grid.selected.A === row ? "A" : grid.selected.B === row ? "B" : null
+
+/** Sharpe servant à classer et comparer : net du biais du survivant quand la grille le donne, brut sinon. */
+export const scoresOf = (grid: GridResponse) => grid.candidates.sharpeCorrected ?? grid.candidates.sharpe
 
 /** Plafonds par titre proposés au PM, en % ; à défaut, seulement celui de la grille. */
 export function capOptions(grid: GridResponse): number[] {

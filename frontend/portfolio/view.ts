@@ -80,7 +80,7 @@ function mount(content: HTMLElement, loaded: Loaded, chosen: Selection | null, i
   const chosenNote = chosen ? `<p class="notice compact" id="pf-chosen" role="note" ${state.id === CHOSEN ? "" : "hidden"}><strong>Candidat choisi dans la <a href="#parametres">matrice</a></strong> :
       poids ${weightsLabel(chosen.weights)}, ${escape(chosen.structure.volDefinition)}, ${escape(chosen.structure.momentumDefinition)},
       réduction du risque ${escape(chosen.riskReduction)}, spread ${num(chosen.spreadBps, 1)} bps, plafond ${short(chosen.capPct)} % par titre.
-      Clé <code>${escape(chosen.key)}</code>. Calculé ici avec le moteur quotidien exact : les chiffres peuvent différer un peu de la grille, faite en approximation mensuelle.
+      Clé <code>${escape(chosen.key)}</code>. Calculé ici avec le moteur quotidien exact : les chiffres peuvent différer un peu de la grille, faite en approximation mensuelle.${chosen.structure.shortExposure === "beta" ? " Ses rendements sont bruts : sa jambe short réduite profite du biais du survivant, que la matrice corrige." : ""}
       ${reachable ? "" : "<br><strong>Indisponible ici</strong> : l’API ne répond pas. Lancer le backend local (<code>npm run dev</code>)."}</p>` : ""
   const yearsOf = [...new Set(months.map((m) => m.slice(0, 4)))]
 

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import type { GridResponse } from "../types.ts"
 import {
-  availableAtCap, betaOk, capOptions, choiceOf, exactStats, criteriaOf, findWeights, heatmap, indexGrid, neighbours, options, pillarsOf, pickA, pickB, rank, returnAtSpread, rowOf, sharpeAtSpread,
+  availableAtCap, betaOk, capOptions, choiceOf, exactStats, criteriaOf, findWeights, heatmap, indexGrid, neighbours, officialRows, options, pillarsOf, pickA, pickB, proposalOf, rank, returnAtSpread, rowOf, scoresOf, sharpeAtSpread,
   strategyOf, structureIndex, weightBounds, weightsIndex,
 } from "./grid.ts"
 
@@ -83,6 +83,21 @@ test("critère et pilier ajoutés par le moteur : pris en compte sans changer le
   assert.equal(neighbours(g, 1).count, 1)
 })
 
+test("matrice élargie : classement sur le Sharpe corrigé, remplaçantes distinctes de A et B officielles", () => {
+  const g = tiny()
+  assert.equal(proposalOf(g, 1), null)
+  g.official = { A: 0, B: 7 }
+  g.candidates.sharpeCorrected = g.candidates.sharpe.map((s, i) => i === 2 ? 0.1 : s)
+  assert.deepEqual(officialRows(g), { A: 0, B: 7 })
+  assert.equal(strategyOf(g, 1), null)
+  assert.equal(proposalOf(g, 1), "A")
+  assert.equal(strategyOf(g, 7), "B")
+  assert.equal(proposalOf(g, 7), null)
+  assert.equal(scoresOf(g)[2], 0.1)
+  assert.deepEqual(rank(g, 2), { rank: 6, total: 6 }) // premier avec le Sharpe brut
+  close(heatmap(g, 0, 0).min, 0.1, 1e-12)
+})
+
 test("Sharpe et rendement recalculés pour un autre spread", () => {
   // Sharpe 1,2 et vol 10 % : rendement moyen en excès 12 %. Turnover 30 × capital : 2 bps de plus coûtent 0,6 point.
   close(sharpeAtSpread(1.2, 0.1, 30, 4, 6), (0.12 - 0.006) / 0.1, 1e-12)
@@ -142,7 +157,7 @@ test("règles de choix de A et de B", () => {
 test("grille réelle : A et B du notebook retrouvés, paramètres de la fiche", () => {
   const g = JSON.parse(readFileSync(new URL("../../long_short_stoxx600/resultats/grille_v3.json", import.meta.url), "utf8")) as GridResponse
   const n = g.candidates.sharpe.length
-  for (const field of Object.keys(g.candidates) as (keyof GridResponse["candidates"])[]) assert.equal(g.candidates[field].length, n, field)
+  for (const field of Object.keys(g.candidates) as (keyof GridResponse["candidates"])[]) assert.equal(g.candidates[field]!.length, n, field)
   assert.equal(g.count, n)
   assert.equal(g.candidates.key.length, n)
   assert.equal(new Set(g.candidates.key).size, n)
