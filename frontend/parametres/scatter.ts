@@ -1,4 +1,4 @@
-// Nuage Sharpe contre max drawdown des candidats, dessiné sur un canvas (9 576 points par règle : trop pour du SVG).
+// Nuage Sharpe contre max drawdown des candidats, dessiné sur un canvas (des dizaines de milliers de points : trop pour du SVG).
 import { linearTicks } from "../strategies/calc.ts"
 
 export type ScatterPoint = { row: number; x: number; y: number; layer: "out" | "ok" | "family" }
@@ -37,7 +37,7 @@ export function drawScatter(canvas: HTMLCanvasElement, o: ScatterOptions): Scatt
   const sx = (v: number) => margin.left + ((v - x0) / (x1 - x0 || 1)) * plotW
   const sy = (v: number) => margin.top + (1 - (v - y0) / (y1 - y0 || 1)) * plotH
 
-  ctx.font = `11px ${color("--mono")}`
+  ctx.font = `12px ${color("--sans")}`
   ctx.lineWidth = 1
   ctx.strokeStyle = color("--rule")
   ctx.fillStyle = color("--muted")
@@ -50,16 +50,27 @@ export function drawScatter(canvas: HTMLCanvasElement, o: ScatterOptions): Scatt
   const layers: [ScatterPoint["layer"], string, number, number][] = [["out", "--comparison", 0.12, 1.4], ["ok", "--comparison", 0.35, 1.6], ["family", "--accent", 0.9, 2.4]]
   for (const [layer, tone, alpha, r] of layers) {
     ctx.fillStyle = color(tone); ctx.globalAlpha = alpha
-    for (const p of o.points) if (p.layer === layer) dot(p, r)
+    // Des carrés pour les nuages denses : même rendu à cette taille, bien plus rapides que des arcs.
+    if (layer === "family") { for (const p of o.points) if (p.layer === layer) dot(p, r) }
+    else for (const p of o.points) if (p.layer === layer) ctx.fillRect(sx(p.x) - r, sy(p.y) - r, 2 * r, 2 * r)
   }
   ctx.globalAlpha = 1
   const markTone = { a: "--series-a", b: "--series-b", selected: "--text" }
+  const labels: { x: number; y: number; w: number }[] = []
   for (const m of o.marks) {
     ctx.strokeStyle = color(markTone[m.tone]); ctx.lineWidth = m.tone === "selected" ? 2 : 2.5
     ctx.beginPath(); ctx.arc(sx(m.x), sy(m.y), m.tone === "selected" ? 9 : 6, 0, Math.PI * 2); ctx.stroke()
     if (m.tone !== "selected") {
-      ctx.fillStyle = color(markTone[m.tone]); ctx.font = `600 12px ${color("--mono")}`; ctx.textAlign = "left"; ctx.textBaseline = "bottom"
-      ctx.fillText(m.label, sx(m.x) + 8, sy(m.y) - 4)
+      ctx.fillStyle = color(markTone[m.tone]); ctx.font = `600 14px ${color("--sans")}`; ctx.textAlign = "left"; ctx.textBaseline = "bottom"
+      // Première place libre : à droite au-dessus, à droite en dessous, à gauche au-dessus, à gauche en dessous.
+      const w = ctx.measureText(m.label).width, left = sx(m.x) - 8 - w, right = sx(m.x) + 8, top = sy(m.y) - 4, low = sy(m.y) + 22
+      const places = [[right, top], [right, low], [left, top], [left, low]] as const
+      const free = places.find(([x, y]) => x >= margin.left && x + w <= o.width && labels.every((l) => x + w < l.x || l.x + l.w < x || Math.abs(y - l.y) > 16)) ?? places[0]
+      labels.push({ x: free[0], y: free[1], w })
+      // Liseré couleur du fond : lisible par-dessus le nuage.
+      ctx.strokeStyle = color("--canvas"); ctx.lineWidth = 4; ctx.lineJoin = "round"
+      ctx.strokeText(m.label, free[0], free[1])
+      ctx.fillText(m.label, free[0], free[1])
     }
   }
 

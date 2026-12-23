@@ -2,6 +2,8 @@
 // par l’impression du navigateur (window.print), sans dépendance. Les données viennent de l’API du moteur,
 // des JSON du build ou de la démo, comme l’onglet Stratégies (strategiesData).
 import { escape } from "../format.ts"
+import { pillarLabel, pillarNames, weightsLabel } from "../labels.ts"
+import { short, skeleton } from "../ui.ts"
 import { getSelection } from "../selection.ts"
 import { costBounds, loadCosts, strategiesData, type Loaded } from "../strategies/api.ts"
 import { baseValue, calendarYearReturns, drawdown, previousMonth } from "../strategies/calc.ts"
@@ -16,7 +18,7 @@ export const CLIENT_ROUTE = "client"
 
 const STOXX_TR_LABEL = "STOXX 600 dividendes réinvestis (ETF)"
 const STOXX_PRICE_LABEL = "STOXX 600 indice de prix"
-const BENCH_LABEL = "Indice maison (titres actuels du STOXX 600, cap. 2010)"
+const BENCH_LABEL = "Indice maison"
 
 const decimal = (digits: number) => new Intl.NumberFormat("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits })
 const fmt = { 0: decimal(0), 1: decimal(1), 2: decimal(2) }
@@ -47,7 +49,7 @@ const REFERENCE_CAPITAL_EUR = 100e6
 
 export function renderClient(content: HTMLElement) {
   content.setAttribute("aria-busy", "true")
-  content.innerHTML = '<p role="status">Chargement des stratégies…</p>'
+  content.innerHTML = skeleton("Chargement des stratégies…")
   void strategiesData().then((loaded) => {
     if (!content.isConnected || location.hash.slice(1) !== CLIENT_ROUTE) return
     mount(content, loaded)
@@ -67,10 +69,11 @@ function mount(content: HTMLElement, loaded: Loaded) {
   }
   const maxDrawdowns = { A: stats.A.maxDrawdown, B: stats.B.maxDrawdown }
   const chosen = getSelection()
+  const volTargetB = summary("B").params.volTargetPct
 
   content.innerHTML = `
-    <div class="heading no-print"><div><h1>Client</h1><p>Profil de risque, recommandation et rapport de présentation (A4, PDF)</p></div></div>
-    ${chosen && !chosen.strategy ? `<p class="notice no-print" role="note"><strong>Candidat choisi dans <a href="#parametres">Paramètres</a></strong> (${escape(chosen.key)}) : ses séries mois par mois arriveront avec l’API du moteur. Le rapport présente A ou B.</p>` : ""}
+    <div class="heading no-print"><div><h1>Rapport client</h1><p>Répondez au questionnaire : le rapport A4 se met à jour à côté</p></div></div>
+    ${chosen && !chosen.strategy ? `<p class="notice no-print">Le rapport présente A ou B. Votre candidat (${weightsLabel(chosen.weights)}) est suivi dans <a href="#portefeuille/choisi">Portefeuille</a>.</p>` : ""}
     <div class="client-layout">
       <form class="client-form no-print" aria-labelledby="profile-title">
         <h2 id="profile-title">Profil du client</h2>
@@ -94,7 +97,7 @@ function mount(content: HTMLElement, loaded: Loaded) {
         </fieldset>
         <details class="rule"><summary>Règle de recommandation</summary>
           <ul>
-            <li><strong>Prudent → B</strong> (cible de volatilité 6 %/an) : horizon &lt; ${RULE.prudentHorizonYears} ans ou perte acceptable &lt; ${RULE.prudentMaxLossPct} %.</li>
+            <li><strong>Prudent → B</strong>${volTargetB === null ? "" : ` (cible de volatilité ${short(volTargetB)} %/an)`} : horizon &lt; ${RULE.prudentHorizonYears} ans ou perte acceptable &lt; ${RULE.prudentMaxLossPct} %.</li>
             <li><strong>Dynamique → A</strong> : horizon ≥ ${RULE.dynamicHorizonYears} ans, perte acceptable ≥ ${RULE.dynamicMaxLossPct} % et objectif de performance.</li>
             <li><strong>Équilibré → B</strong> : tous les autres cas.</li>
             <li>Alerte si la perte acceptable est plus faible que le max drawdown historique de la stratégie.</li>
@@ -125,7 +128,7 @@ function mount(content: HTMLElement, loaded: Loaded) {
     formEl.querySelector<HTMLOutputElement>("[name=horizonOut]")!.value = `${form.horizonYears} an${form.horizonYears > 1 ? "s" : ""}`
     formEl.querySelector<HTMLOutputElement>("[name=lossOut]")!.value = `−${form.maxLossPct} %`
 
-    const reco = recommend(form, maxDrawdowns)
+    const reco = recommend(form, maxDrawdowns, volTargetB)
     const id = form.choice === "recommended" ? reco.strategy : form.choice
     recoEl.innerHTML = `<p>Profil <strong>${PROFILE_LABELS[reco.profile]}</strong> → stratégie <strong>${reco.strategy}</strong></p>
       ${reco.lossExceeded ? `<p class="warning">La perte historique de ${reco.strategy} (${pct(maxDrawdowns[reco.strategy])}) dépasse la perte acceptable (−${form.maxLossPct} %).</p>` : ""}
@@ -207,7 +210,7 @@ function report(
         ${row("Perte maximale acceptable", `−${f.maxLossPct} % depuis un plus haut`)}
         ${row("Objectif", escape(OBJECTIVE_LABELS[f.objective]))}
         ${row("Profil", `<strong>${PROFILE_LABELS[reco.profile]}</strong>`)}
-        ${row("Stratégie recommandée", `<strong>${reco.strategy}</strong>${reco.profile === "prudent" ? " (cible de volatilité 6 %/an)" : ""}`)}
+        ${row("Stratégie recommandée", `<strong>${reco.strategy}</strong>${reco.profile === "prudent" && p.volTargetPct !== null && id === reco.strategy ? ` (cible de volatilité ${short(p.volTargetPct)} %/an)` : ""}`)}
       </tbody></table>
       <ul class="report-reasons">${reco.reasons.map((r) => `<li>${escape(r)}</li>`).join("")}</ul>
       ${id !== reco.strategy ? `<p class="warning">Choix du gérant : ce rapport présente la stratégie ${id}, alors que la règle recommande ${reco.strategy} pour un profil ${PROFILE_LABELS[reco.profile].toLowerCase()}.</p>` : ""}
@@ -217,9 +220,9 @@ function report(
 
     <section class="report-section">
       <h2>2. La stratégie</h2>
-      <p>Le portefeuille achète ${p.longCount} titres et vend à découvert ${p.shortCount} titres du STOXX 600, classés par un score mêlant faible risque, rendement du dividende et momentum. La jambe vendue est réduite pour égaler le bêta de la jambe achetée, et un future sur l’indice couvre l’écart restant : la performance dépend de l’écart entre titres achetés et vendus, peu du marché.${p.volTargetPct !== null ? ` L’exposition est réduite quand la volatilité dépasse ${num(p.volTargetPct, 0)} %/an.` : ""}${p.circuitBreakerPct != null ? ` Après un mois de perte supérieure à ${num(p.circuitBreakerPct, 0)} %, l’exposition est divisée par deux, puis remonte en quelques mois.` : ""}</p>
+      <p>Le portefeuille achète ${p.longCount} titres et vend à découvert ${p.shortCount} titres du STOXX 600, classés par un score mêlant plusieurs critères : ${escape(Object.keys(p.pillarWeights).map((k) => pillarLabel(k).toLowerCase()).join(", "))}. ${p.shortExposure === "beta" ? "La jambe vendue est réduite pour égaler le bêta de la jambe achetée, et un future sur l’indice couvre l’écart restant" : "Un future sur l’indice neutralise le bêta"} : la performance dépend de l’écart entre titres achetés et vendus, peu du marché.${p.volTargetPct !== null ? ` L’exposition est réduite quand la volatilité dépasse ${num(p.volTargetPct, 0)} %/an.` : ""}${p.circuitBreakerPct != null ? ` Après un mois de perte supérieure à ${num(p.circuitBreakerPct, 0)} %, l’exposition est divisée par deux, puis remonte en quelques mois.` : ""}</p>
       <table class="report-table"><tbody>
-        ${row("Poids des piliers (faible risque / dividende / momentum)", `${p.pillarWeights.lowRisk} / ${p.pillarWeights.dividendYield} / ${p.pillarWeights.momentum} %`)}
+        ${row(`Poids des critères (${escape(pillarNames(p.pillarWeights))})`, weightsLabel(p.pillarWeights))}
         ${row("Jambes", `${p.longCount} longs / ${p.shortCount} shorts`)}
         ${row("Pondération", escape(p.weighting))}
         ${row("Plafond par titre", `${num(p.maxWeightPct, 0)} % du capital`)}
@@ -227,22 +230,24 @@ function report(
         ${row("Couverture du bêta", escape(p.hedge))}
         ${row("Cible de volatilité", p.volTargetPct === null ? "aucune" : `${num(p.volTargetPct, 0)} %/an`)}
       </tbody></table>
-      ${source("poids et plafond en % du capital", loaded, "paramètres figés de la fiche")}
+      ${source("poids et plafond en % du capital", loaded, "paramètres figés de la stratégie")}
     </section>
 
     <section class="report-section">
-      <h2>3. Performance passée face au STOXX 600</h2>
+      <h2>3. Performance passée face à l’indice</h2>
       <table class="report-table"><thead><tr><th scope="col">${escape(period)}, après frais</th><th scope="col" class="number">Stratégie ${id}</th><th scope="col" class="number">${escape(marketLabel)}</th></tr></thead><tbody>
         ${row("Performance cumulée", pct(st.cumulative, 0, true), pct(m.cumulative, 0, true))}
         ${row("Rendement annualisé", pct(st.annualReturn, 1, true), pct(m.annualReturn, 1, true))}
         ${row("Volatilité annualisée", pct(st.volatility), pct(m.volatility))}
         ${row("Sharpe en échantillon", num(inSample), num(m.sharpe))}
-        ${row("Sharpe en validation glissante", wf === undefined ? "—" : `<strong>${num(wf)}</strong>`, "—")}
+        ${s.stats.sharpeCorrected === undefined ? "" : row("Sharpe en échantillon, net du biais du survivant", num(s.stats.sharpeCorrected), "—")}
+        ${row(`Sharpe en validation glissante${s.stats.sharpeCorrected === undefined ? "" : ", net du biais"}`, wf === undefined ? "—" : `<strong>${num(wf)}</strong>`, "—")}
+        ${row("Sortino en échantillon", num(st.sortino), num(m.sortino))}
         ${row("Max drawdown", pct(st.maxDrawdown), pct(m.maxDrawdown))}
         ${row("Pire mois", pct(st.worstMonth), pct(m.worstMonth))}
         ${row("Mois positifs", pct(st.positiveShare, 0), pct(m.positiveShare, 0))}
       </tbody></table>
-      ${source("rendements et volatilité en % par an (calculés sur les rendements mensuels en décimal) ; Sharpe annualisé sur l’excès à l’ESTER ; drawdown en % depuis un plus haut", loaded, "calcul : frontend/client/stats.ts")}
+      ${source("rendements et volatilité en % par an (calculés sur les rendements mensuels en décimal) ; Sharpe et Sortino annualisés sur l’excès à l’ESTER ; drawdown en % depuis un plus haut", loaded, "calcul : frontend/client/stats.ts")}
 
       <figure class="report-figure">
         <figcaption><strong>Valeur de 100 € investis</strong> <span class="muted">échelle logarithmique</span></figcaption>
@@ -274,7 +279,7 @@ function report(
     <section class="report-section mentions">
       <h2>5. Avertissements</h2>
       <ul>
-        <li><strong>Chiffres en échantillon optimistes.</strong> Les paramètres de A et B ont été choisis en partie sur la période même qui est présentée. En validation glissante, sans regard vers le futur, le Sharpe tombe à ${num(wfOf("A"))} pour A et ${num(wfOf("B"))} pour B, contre ${num(inSample)} en échantillon pour ${id}.</li>
+        <li><strong>Chiffres en échantillon optimistes.</strong> Les paramètres de A et B ont été choisis en partie sur la période même qui est présentée. En validation glissante, sans regard vers le futur, le Sharpe tombe à ${num(wfOf("A"))} pour A et ${num(wfOf("B"))} pour B, contre ${num(s.stats.sharpeCorrected ?? inSample)} en échantillon pour ${id}${s.stats.sharpeCorrected === undefined ? "" : " (chiffres nets du biais du survivant)"}.</li>
         <li><strong>Biais du survivant.</strong> L’univers est celui des titres actuellement dans le STOXX 600 : les sociétés sorties de l’indice (faillites, rachats) sont absentes, ce qui flatte les résultats passés.</li>
         <li><strong>Les performances passées ne préjugent pas des performances futures.</strong> Résultats simulés, et non ceux d’un portefeuille réel. Le capital n’est pas garanti : la vente à découvert peut entraîner des pertes supérieures à celles d’un placement en actions classique.</li>
       </ul>

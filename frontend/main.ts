@@ -1,179 +1,99 @@
-import type { Issuer, WorkshopSnapshot } from "./types.ts"
-import { CLIENT_ROUTE, renderClient } from "./client/view.ts"
-import { change, countryName, date, escape, label, quantity, webUrl } from "./format.ts"
+import type { WorkshopSnapshot } from "./types.ts"
+import { renderClient } from "./client/view.ts"
+import { renderHome } from "./home/view.ts"
 import { renderInvestment } from "./investment.ts"
-import { renderParametres } from "./parametres/view.ts"
-import { isPortfolioRoute, renderPortfolio, stopPortfolio } from "./portfolio/view.ts"
-import { renderStrategies } from "./strategies/view.ts"
-import { connectTable, issuerLink, metric } from "./view.ts"
+import { PAGES, pageOf, type Page } from "./nav.ts"
+import { preloadGrid, renderParametres } from "./parametres/view.ts"
+import { renderPortfolio, stopPortfolio } from "./portfolio/view.ts"
+import { renderIssuer, renderResearch } from "./research.ts"
+import { connectShell, setCurrentPage } from "./shell.ts"
+import { strategiesData } from "./strategies/api.ts"
+import { renderStrategies, stopStrategies } from "./strategies/view.ts"
+import { skeleton } from "./ui.ts"
 
 const content = document.querySelector<HTMLElement>("#content")!
 let snapshot: WorkshopSnapshot | undefined
+let snapshotRequest: Promise<void> | undefined
+let currentPage: Page | null | undefined
 
 document.querySelector(".skip")?.addEventListener("click", (event) => {
   event.preventDefault()
   content.focus()
 })
 
-const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("en-GB")
+const route = () => location.hash.slice(1)
+const needsSnapshot = (page: Page | null) => page === "research" || page === "investment"
 
-function renderResearch(data: WorkshopSnapshot) {
-  const sectors = [...new Set(data.issuers.flatMap((issuer) => issuer.sector ?? []))].sort()
-  const countries = [...new Set(data.issuers.flatMap((issuer) => issuer.country ?? []))]
-    .sort((a, b) => countryName(a).localeCompare(countryName(b), "en-GB"))
-  content.innerHTML = `
-    <div class="heading"><div><h1 id="universe-title">Research</h1><p>${data.issuers.length} issuers · Financial Modeling Prep and STOXX 600 extraction (Yahoo Finance)</p></div></div>
-    <section aria-labelledby="universe-title">
-      <div class="filters">
-        <label>Issuer<input id="search" type="search" placeholder="Name, ticker or ISIN" autocomplete="off"></label>
-        <label>Sector<select id="sector"><option value="">All sectors</option>${sectors.map((sector) => `<option value="${escape(sector)}">${escape(sector)}</option>`).join("")}</select></label>
-        <label>Country<select id="country"><option value="">All countries</option>${countries.map((country) => `<option value="${escape(country)}">${escape(countryName(country))}</option>`).join("")}</select></label>
-      </div>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Research universe">
-        <table><thead><tr><th scope="col">Issuer</th><th scope="col">Sector</th><th class="number" scope="col">Price</th><th class="number" scope="col">1Y return</th><th class="number" scope="col">vs benchmark</th><th class="number" scope="col">Benchmark weight</th></tr></thead><tbody></tbody></table>
-      </div>
-      <div class="pagination"></div>
-    </section>`
-  const search = content.querySelector<HTMLInputElement>("#search")!
-  const sectorFilter = content.querySelector<HTMLSelectElement>("#sector")!
-  const countryFilter = content.querySelector<HTMLSelectElement>("#country")!
-  const update = connectTable(content, () => {
-    const query = fold(search.value.trim())
-    return data.issuers.filter((issuer) =>
-      (!sectorFilter.value || issuer.sector === sectorFilter.value)
-      && (!countryFilter.value || issuer.country === countryFilter.value)
-      && fold(`${issuer.name} ${issuer.id} ${issuer.isin ?? ""}`).includes(query))
-  }, (issuer) => `
-    <tr><th scope="row">${issuerLink(issuer.id, issuer.name)}<small class="ticker">${escape(issuer.id)}</small></th>
-    <td>${label(issuer.sector)}</td><td class="number">${quantity(issuer.close, issuer.currency ?? "")}</td>
-    <td class="number">${change(issuer.return1y)}</td><td class="number">${change(issuer.vsBenchmark, "pts")}</td>
-    <td class="number">${quantity(issuer.benchmarkWeight, "%")}</td></tr>`, 6)
-  search.addEventListener("input", update)
-  sectorFilter.addEventListener("change", update)
-  countryFilter.addEventListener("change", update)
-}
-
-function renderIssuer(issuer: Issuer) {
-  const { news } = issuer
-  const url = webUrl(news?.url ?? null)
-  const metadata = [issuer.id, issuer.isin, issuer.sector, issuer.country && countryName(issuer.country)].filter(Boolean).join(" · ")
-  const newsStory = news ? `
-    <p class="news-title">${url ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${escape(news.title)} <span aria-hidden="true">↗</span></a>` : escape(news.title)}</p>
-    <p class="muted">${[news.publisher, news.date && date(news.date)].filter(Boolean).map((text) => escape(text!)).join(" · ")}</p>`
-    : '<p class="muted">No news available.</p>'
-  content.innerHTML = `
-    <a class="back" href="#research">← Research</a>
-    <div class="heading"><div><h1>${escape(issuer.name)}</h1><p>${escape(metadata)}</p></div></div>
-    <dl class="metrics">
-      ${metric("Last close", quantity(issuer.close, issuer.currency ?? ""), date(issuer.closeDate))}
-      ${metric("1M return", change(issuer.return1m))}
-      ${metric("1Y return", change(issuer.return1y))}
-      ${metric("vs benchmark", change(issuer.vsBenchmark, "pts"), issuer.vsBenchmarkSince ? `Since ${date(issuer.vsBenchmarkSince)}` : "")}
-    </dl>
-    <div class="issuer-grid">
-      <section class="panel" aria-labelledby="fundamentals-title">
-        <header class="panel-header"><h2 id="fundamentals-title">Fundamentals</h2></header>
-        <dl class="facts">
-          ${metric("Market cap", quantity(issuer.marketCap, issuer.currency ?? "", false, true))}
-          ${metric("EV / EBITDA", quantity(issuer.evToEbitda, "×"))}
-          ${metric("Net debt / EBITDA", quantity(issuer.netDebtToEbitda, "×"))}
-          ${metric("Revenue growth", change(issuer.revenueGrowth))}
-          ${metric("Operating margin", quantity(issuer.operatingMargin, "%"))}
-          ${metric("Benchmark weight", quantity(issuer.benchmarkWeight, "%"))}
-          ${metric("Simulated portfolio weight", quantity(issuer.fundWeight ?? "0", "%"))}
-        </dl>
-      </section>
-      <section class="panel news"><h2>Latest news</h2>${newsStory}</section>
-    </div>`
-}
-
-function setCurrent(view: string) {
-  document.querySelectorAll<HTMLElement>("nav [data-view]").forEach((item) => {
-    if (item.dataset.view === view) item.setAttribute("aria-current", "page")
-    else item.removeAttribute("aria-current")
+/** Données du kit (workshop.json) : seules les pages Titres et Portefeuille fictif, et la palette, en dépendent. */
+function loadSnapshot() {
+  return snapshotRequest ??= fetch(new URL("api/workshop.json", document.baseURI)).then(async (response) => {
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    snapshot = await response.json() as WorkshopSnapshot
+  }).catch((error: unknown) => {
+    snapshotRequest = undefined
+    throw error
   })
 }
 
-function renderRoute() {
-  const route = location.hash.slice(1)
-  // Les onglets Stratégies, Paramètres, Portefeuille et Client ont leur propre API : ils ne dépendent pas de workshop.json.
-  if (route === "parametres") {
-    document.title = "Workshop · Paramètres"
-    setCurrent("parametres")
-    renderParametres(content)
-    return
-  }
-  if (isPortfolioRoute(route)) {
-    document.title = "Workshop · Portefeuille"
-    setCurrent("portfolio")
-    renderPortfolio(content)
-    return
-  }
-  stopPortfolio()
-  if (route === CLIENT_ROUTE) {
-    document.title = "Workshop · Client"
-    setCurrent("client")
-    renderClient(content)
-    return
-  }
-  if (route === "strategies") {
-    document.title = "Workshop · Stratégies"
-    setCurrent("strategies")
-    renderStrategies(content)
-    return
-  }
+function renderSnapshotPage(page: Page) {
   if (!snapshot) {
-    setCurrent(route.startsWith("research") ? "research" : "investment")
-    if (loadFailed) showUnavailable()
-    else content.innerHTML = '<p role="status">Loading data…</p>'
+    content.setAttribute("aria-busy", "true")
+    content.innerHTML = skeleton("Chargement des données…")
+    loadSnapshot().then(() => { if (needsSnapshot(pageOf(route()))) renderRoute() }, () => {
+      if (!needsSnapshot(pageOf(route()))) return
+      content.setAttribute("aria-busy", "false")
+      content.innerHTML = '<h1>Données indisponibles</h1><p role="alert">Le fichier des sociétés n’a pas pu être chargé.</p><button id="retry" type="button">Réessayer</button>'
+      content.querySelector("#retry")?.addEventListener("click", renderRoute)
+    })
     return
   }
-  const research = route === "research" || route.startsWith("research/")
-  const view = research ? "research" : "investment"
-  const issuer = research && snapshot.issuers.find((item) => route === `research/${encodeURIComponent(item.id)}`)
-  const title = research ? "Research" : "Investment"
-  document.title = `Workshop · ${issuer ? issuer.name : title}`
-  setCurrent(view)
-
-  if (issuer) renderIssuer(issuer)
-  else if (route.startsWith("research/")) {
-    content.innerHTML = '<div class="heading"><h1>Issuer not found</h1></div><a class="button" href="#research">Back to research</a>'
-  } else if (research) renderResearch(snapshot)
-  else renderInvestment(content, snapshot)
+  content.setAttribute("aria-busy", "false")
+  if (page === "investment") { renderInvestment(content, snapshot); return }
+  const id = route().split("/")[1]
+  if (!id) { renderResearch(content, snapshot); return }
+  const issuer = snapshot.issuers.find((item) => encodeURIComponent(item.id) === id || item.id === id)
+  if (issuer) {
+    document.title = `${issuer.name} · Long/short STOXX 600`
+    renderIssuer(content, issuer)
+  } else content.innerHTML = '<div class="heading"><h1>Société introuvable</h1></div><a class="button" href="#research">Revenir aux titres</a>'
 }
 
-const onStrategies = () => ["strategies", "parametres", CLIENT_ROUTE].includes(location.hash.slice(1)) || isPortfolioRoute(location.hash.slice(1))
-let loadFailed = false
-
-function showUnavailable() {
-  content.innerHTML = '<h1>Data unavailable</h1><p role="alert">Could not load the dashboard.</p><button id="retry" type="button">Retry</button>'
-  content.querySelector("#retry")?.addEventListener("click", () => void load())
-}
-
-async function load() {
-  loadFailed = false
-  if (onStrategies()) renderRoute()
+function renderRoute() {
+  const page = pageOf(route())
+  if (page !== "portfolio") stopPortfolio()
+  if (page !== "strategies") stopStrategies()
+  setCurrentPage(page)
+  document.title = `${PAGES.find((p) => p.page === page)?.title ?? "Page introuvable"} · Long/short STOXX 600`
+  if (page === "home") renderHome(content)
+  else if (page === "strategies") renderStrategies(content)
+  else if (page === "parametres") renderParametres(content)
+  else if (page === "portfolio") renderPortfolio(content)
+  else if (page === "client") renderClient(content)
+  else if (page) renderSnapshotPage(page)
   else {
-    content.setAttribute("aria-busy", "true")
-    content.innerHTML = '<p role="status">Loading data…</p>'
-  }
-  try {
-    const response = await fetch(new URL("api/workshop.json", document.baseURI))
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    snapshot = await response.json() as WorkshopSnapshot
-    if (!onStrategies()) renderRoute()
-  } catch {
-    snapshot = undefined
-    loadFailed = true
-    if (!onStrategies()) showUnavailable()
-  } finally {
-    if (!onStrategies()) content.setAttribute("aria-busy", "false")
+    content.setAttribute("aria-busy", "false")
+    content.innerHTML = '<div class="heading"><h1>Page introuvable</h1></div><a class="button" href="#accueil">Revenir à l’accueil</a>'
   }
 }
 
-addEventListener("hashchange", () => {
+function navigate() {
+  const page = pageOf(route())
+  const samePage = page === currentPage
+  currentPage = page
   renderRoute()
+  // Changer d’onglet ou de mois garde la position de lecture ; changer de page (ou de fiche) repart du haut.
+  if (samePage && page !== "research") return
   content.focus({ preventScroll: true })
   scrollTo(0, 0)
+}
+
+connectShell(() => snapshot, (page) => {
+  if (page === "parametres") preloadGrid()
+  else if (needsSnapshot(page)) loadSnapshot().catch(() => { /* l’erreur s’affiche à l’ouverture de la page */ })
+  else void strategiesData()
 })
-void load()
+addEventListener("hashchange", navigate)
+currentPage = pageOf(route())
+renderRoute()
+// La palette propose aussi les sociétés : chargées une fois la première page affichée.
+void strategiesData().finally(() => loadSnapshot().catch(() => { /* palette sans les sociétés */ }))

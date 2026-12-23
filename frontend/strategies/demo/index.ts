@@ -58,6 +58,7 @@ export function demoStrategies(): StrategiesResponse {
         turnover: fiche[id].turnover,
         totalCostPct: fiche[id].total,
         walkForwardSharpe: fiche[id].walkForwardSharpe,
+        ...(table[`${id}_corr`] ? { sharpeCorrected: sharpe(table[`${id}_corr`]!, table.RF) } : {}),
       },
     })),
   }

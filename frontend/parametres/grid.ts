@@ -1,6 +1,6 @@
 // Calculs sur la grille des candidats (onglet Paramètres). Fonctions pures, testées dans grid.test.ts.
 // Unités : celles de GridResponse (types.ts) — décimaux annuels, Sharpe annualisé, turnover × capital / an, poids en %.
-import type { ExactStats, GridResponse, GridStructure, GridWeights, StrategyId } from "../types.ts"
+import type { ExactStats, GridResponse, GridStructure, StrategyId } from "../types.ts"
 
 export type Choice = { structure: number; weights: number; riskReduction: number }
 
@@ -45,8 +45,17 @@ export function statsOf(grid: GridResponse, row: number): CandidateStats {
 
 /** Index de la structure dans dimensions.structures, ou -1. */
 export const structureIndex = (grid: GridResponse, s: GridStructure) => grid.dimensions.structures.findIndex((x) =>
-  x.volDefinition === s.volDefinition && x.momentumDefinition === s.momentumDefinition && x.weighting === s.weighting && x.minHoldMonths === s.minHoldMonths
-  && (x.shortCapPct ?? 10) === (s.shortCapPct ?? 10))
+  [...new Set([...Object.keys(x), ...Object.keys(s)])].every((k) => k === "shortCapPct" ? (x[k] ?? 10) === (s[k] ?? 10) : x[k] === s[k]))
+
+/** Critères de structure présents dans la grille (mesures, pondération, plafonds…), dans l’ordre de l’export. */
+export const criteriaOf = (grid: GridResponse): string[] => [...new Set(grid.dimensions.structures.flatMap((s) => Object.keys(s)))]
+
+/** Piliers de la grille, dans l’ordre de l’export ; le dernier est « le reste » à 100 %. */
+export const pillarsOf = (grid: GridResponse): string[] => Object.keys(grid.dimensions.weights[0] ?? {})
+
+/** Index du jeu de poids identique sur tous les piliers, ou -1. */
+export const findWeights = (grid: GridResponse, weights: Record<string, number>) =>
+  grid.dimensions.weights.findIndex((w) => Object.keys(w).every((k) => w[k] === weights[k]))
 
 /** Index du jeu de poids (lowRisk, dividendYield ; momentum = le reste), ou -1 s’il n’est pas dans la grille. */
 export const weightsIndex = (grid: GridResponse, lowRisk: number, dividendYield: number) =>
@@ -60,7 +69,7 @@ export function options<K extends keyof GridStructure>(grid: GridResponse, field
 
 /** Bornes de la grille des poids, en % (min, max, pas). */
 export function weightBounds(grid: GridResponse) {
-  const values = [...new Set(grid.dimensions.weights.flatMap((w) => [w.lowRisk, w.dividendYield, w.momentum]))].sort((a, b) => a - b)
+  const values = [...new Set(grid.dimensions.weights.flatMap((w) => Object.values(w)))].sort((a, b) => a - b)
   const step = values.length > 1 ? Math.min(...values.slice(1).map((v, i) => v - values[i]!)) : 5
   return { min: values[0] ?? 0, max: values.at(-1) ?? 100, step }
 }
@@ -95,9 +104,9 @@ export function neighbours(grid: GridResponse, row: number) {
   const near = sameStructureRows(grid, grid.candidates.structure[row]!, grid.candidates.riskReduction[row]!).filter((r) => {
     if (r === row) return false
     const w = grid.dimensions.weights[grid.candidates.weights[r]!]!
-    return Math.max(Math.abs(w.lowRisk - w0.lowRisk), Math.abs(w.dividendYield - w0.dividendYield), Math.abs(w.momentum - w0.momentum)) <= step + 1e-9
+    return Object.keys(w0).every((k) => Math.abs(w[k]! - w0[k]!) <= step + 1e-9)
   })
-  const sharpes = near.map((r) => grid.candidates.sharpe[r]!)
+  const sharpes = near.map((r) => scoresOf(grid)[r]!)
   return {
     count: near.length,
     mean: sharpes.length ? sharpes.reduce((a, b) => a + b, 0) / sharpes.length : Number.NaN,
@@ -109,29 +118,35 @@ export function neighbours(grid: GridResponse, row: number) {
 export function rank(grid: GridResponse, row: number) {
   const c = grid.candidates
   const rr = c.riskReduction[row]!
-  const s = c.sharpe[row]!
+  const scores = scoresOf(grid)
+  const s = scores[row]!
   let better = 0, total = 0
   for (let i = 0; i < c.sharpe.length; i++) {
     if (c.riskReduction[i] !== rr) continue
     total++
-    if (c.sharpe[i]! > s) better++
+    if (scores[i]! > s) better++
   }
   return { rank: better + 1, total }
 }
 
 export type HeatCell = { lowRisk: number; dividendYield: number; momentum: number; row: number | null; sharpe: number | null }
 
-/** Carte de chaleur : Sharpe selon le poids faible risque (lignes) et le poids dividende (colonnes), momentum = le reste. */
-export function heatmap(grid: GridResponse, structure: number, riskReduction: number) {
+/**
+ * Carte de chaleur : Sharpe selon le poids des deux premiers piliers (lignes, colonnes) ; le dernier est le reste.
+ * S’il y a plus de trois piliers, ceux du milieu sont tenus à leur valeur dans `current`.
+ */
+export function heatmap(grid: GridResponse, structure: number, riskReduction: number, current?: Record<string, number>) {
+  const [rowKey, columnKey, ...others] = pillarsOf(grid) as [string, string, ...string[]]
+  const held = others.slice(0, -1)
   const { min, max, step } = weightBounds(grid)
   const axis: number[] = []
   for (let v = min; v <= max + 1e-9; v += step) axis.push(Math.round(v))
   const byWeights = new Map<number, number>()
   for (const r of sameStructureRows(grid, structure, riskReduction)) byWeights.set(grid.candidates.weights[r]!, r)
   const cells: HeatCell[][] = axis.map((lowRisk) => axis.map((dividendYield) => {
-    const w = weightsIndex(grid, lowRisk, dividendYield)
+    const w = grid.dimensions.weights.findIndex((x) => x[rowKey] === lowRisk && x[columnKey] === dividendYield && held.every((k) => x[k] === current?.[k]))
     const row = w >= 0 ? byWeights.get(w) ?? null : null
-    return { lowRisk, dividendYield, momentum: 100 - lowRisk - dividendYield, row, sharpe: row === null ? null : grid.candidates.sharpe[row]! }
+    return { lowRisk, dividendYield, momentum: 100 - lowRisk - dividendYield, row, sharpe: row === null ? null : scoresOf(grid)[row]! }
   }))
   const values = cells.flat().map((c) => c.sharpe).filter((v): v is number => v !== null)
   return { axis, cells, min: Math.min(...values), max: Math.max(...values) }
@@ -172,7 +187,20 @@ export function pickB(grid: GridResponse, drawdownTarget = grid.rules.drawdownTa
 export const strategyOf = (grid: GridResponse, row: number): StrategyId | null =>
   grid.selected.A === row ? "A" : grid.selected.B === row ? "B" : null
 
-export const weightsLabel = (w: GridWeights) => `${w.lowRisk} / ${w.dividendYield} / ${w.momentum} %`
+/** Vrai si A et B de cette grille sont les stratégies en service (matrice élargie) ; faux pour la grille du notebook, qui ne connaît que les anciennes. */
+export const inService = (grid: GridResponse) => grid.previous !== undefined
+
+/** Lignes des anciennes A et B. */
+export const previousRows = (grid: GridResponse) => grid.previous ?? grid.selected
+
+/** A ou B si la ligne est une ancienne stratégie, et non une stratégie en service. */
+export const previousOf = (grid: GridResponse, row: number): StrategyId | null => {
+  const old = previousRows(grid)
+  return old.A === row ? "A" : old.B === row ? "B" : null
+}
+
+/** Sharpe servant à classer et comparer : net du biais du survivant quand la grille le donne, brut sinon. */
+export const scoresOf = (grid: GridResponse) => grid.candidates.sharpeCorrected ?? grid.candidates.sharpe
 
 /** Plafonds par titre proposés au PM, en % ; à défaut, seulement celui de la grille. */
 export function capOptions(grid: GridResponse): number[] {

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import {
   annualisedReturn, baseValue, calendarYearReturns, drawdown, linearTicks, logTicks, maxDrawdown,
-  percentToMillions, previousMonth, rollingBeta, sharpe,
+  percentToMillions, previousMonth, rollingBeta, sortino, sharpe,
 } from "./calc.ts"
 import { parseReturnsCsv } from "./demo/csv.ts"
 
@@ -50,6 +50,13 @@ test("bêta glissant : exact sur une relation linéaire, null avant la fenêtre"
 test("conversion % du capital par an → M€", () => {
   assert.equal(percentToMillions(2.23, 100), 2.23)
   close(percentToMillions(0.98, 250), 2.45, 1e-12)
+})
+
+test("Sortino : seuls les mois sous le taux sans risque comptent dans le risque", () => {
+  // Excès 2 %, −1 %, 2 %, −1 % : moyenne 0,5 %, volatilité baissière √(0,0002 ÷ 4).
+  const returns = [0.021, -0.009, 0.021, -0.009], rf = [0.001, 0.001, 0.001, 0.001]
+  close(sortino(returns, rf), 0.005 * 12 / (Math.sqrt(0.0002 / 4) * Math.sqrt(12)), 1e-9)
+  assert.ok(Number.isNaN(sortino([0.02, 0.03], [0, 0])))
 })
 
 test("graduations des axes", () => {

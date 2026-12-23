@@ -39,6 +39,12 @@ test("recommandation : prudent et équilibré → B, dynamique → A", () => {
   assert.ok(recommend(answers(1, 5), dd).reasons.length >= 2)
 })
 
+test("raisons : chiffres tirés des données, pas écrits en dur", () => {
+  assert.match(recommend(answers(4, 15), dd).reasons.at(-1)!, /−10,5 % pour A, −6,9 % pour B/)
+  assert.match(recommend(answers(1, 5), dd, 10).reasons.at(-1)!, /cible de 10 %/)
+  assert.doesNotMatch(recommend(answers(1, 5), dd).reasons.join(" "), /cible/)
+})
+
 test("avertissement quand la perte acceptable est plus faible que le max drawdown historique", () => {
   assert.equal(lossExceeded(10, -0.135), true)
   assert.equal(lossExceeded(13.5, -0.135), false)

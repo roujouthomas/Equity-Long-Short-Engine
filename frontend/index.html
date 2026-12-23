@@ -1,25 +1,29 @@
 <!doctype html>
-<html lang="en-GB">
+<html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Model portfolio, benchmark and issuer research.">
-  <title>Workshop · Investment</title>
+  <meta name="description" content="Stratégies long/short bêta-neutres sur le STOXX 600 : performance, matrice des candidats, portefeuille et rapport client.">
+  <title>Long/short STOXX 600</title>
+  <script>try { const t = localStorage.getItem("workshop.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t } catch {}</script>
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./main.ts"></script>
 </head>
 <body>
-  <a class="skip" href="#content">Skip to content</a>
-  <header class="masthead">
-    <nav aria-label="Main navigation">
-      <a href="#investment" data-view="investment">Investment</a>
-      <a href="#research" data-view="research">Research</a>
-      <a href="#strategies" data-view="strategies">Stratégies</a>
-      <a href="#parametres" data-view="parametres">Paramètres</a>
-      <a href="#portefeuille" data-view="portfolio">Portefeuille</a>
-      <a href="#client" data-view="client">Client</a>
-    </nav>
+  <a class="skip" href="#content">Aller au contenu</a>
+  <header class="sidebar">
+    <a class="brand" href="#accueil"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M3 17 L10 11 L16 14 L25 4"/><path class="low" d="M3 20 L10 22 L16 19 L25 24"/></svg><span>Long/short<small>STOXX 600</small></span></a>
+    <button type="button" id="open-palette" class="search-button" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13 L18 18"/></svg><span>Aller à…</span><kbd>Ctrl K</kbd></button>
+    <nav id="nav" aria-label="Navigation principale"></nav>
+    <div class="sidebar-foot">
+      <a id="chosen" class="chosen" href="#portefeuille/choisi" hidden></a>
+      <label class="theme">Thème <select id="theme"><option value="">Système</option><option value="light">Clair</option><option value="dark">Sombre</option></select></label>
+    </div>
   </header>
-  <main id="content" tabindex="-1" aria-busy="true"><p role="status">Loading data…</p></main>
+  <main id="content" tabindex="-1" aria-busy="true"><p role="status">Chargement…</p></main>
+  <dialog id="palette" aria-label="Aller à">
+    <input id="palette-input" type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-label="Page, stratégie, mois ou société" placeholder="Page, stratégie, mois ou société" autocomplete="off">
+    <ul id="palette-list" role="listbox" aria-label="Résultats"></ul>
+  </dialog>
 </body>
 </html>

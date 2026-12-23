@@ -96,7 +96,7 @@ export type ApiEnvelope = {
 
 export type StrategyParams = {
   /** Poids des piliers faible risque / rendement du dividende / momentum, en %. */
-  pillarWeights: { lowRisk: number; dividendYield: number; momentum: number }
+  pillarWeights: GridWeights
   longCount: number
   shortCount: number
   weighting: string
@@ -234,9 +234,12 @@ export type GridStructure = {
   minHoldMonths: number
   /** Plafond par titre de la jambe short, en % (10 = comme la jambe longue). Absent dans les anciens exports. */
   shortCapPct?: number
+  /** Critère ajouté par le moteur : affiché dans le formulaire sous son nom. */
+  [criterion: string]: string | number | boolean | undefined
 }
 
-export type GridWeights = { lowRisk: number; dividendYield: number; momentum: number }
+/** Poids de chaque pilier, en %, somme 100. Un pilier ajouté par le moteur est une clé de plus ; la dernière clé est « le reste ». */
+export type GridWeights = { lowRisk: number; dividendYield: number; momentum: number; [pillar: string]: number }
 
 export type GridCandidates = {
   /** Clé du candidat (voir backend/API.md), utilisable dans /api/strategies/{clé}/… */
@@ -256,6 +259,9 @@ export type GridCandidates = {
   /** Sharpe sur les mois avant period.halfSplit, puis à partir de ce mois. */
   sharpeFirstHalf: number[]
   sharpeSecondHalf: number[]
+  /** Matrice élargie : Sortino, et Sharpe net du biais du survivant (à préférer au Sharpe brut pour comparer). */
+  sortino?: number[]
+  sharpeCorrected?: number[]
 }
 
 export type WalkForward = {
@@ -268,6 +274,8 @@ export type WalkForward = {
   end: string
   /** Sharpe du candidat choisi sur tout l’historique, mesuré sur les mêmes mois. */
   inSampleSharpeSameMonths: number
+  /** Matrice élargie : Sharpe net du biais du survivant. */
+  sharpeCorrected?: number
 }
 
 /** Statistiques d’une stratégie : décimaux annuels, Sharpe annualisé en excès d’ESTER, turnover × capital par an. */
@@ -321,8 +329,10 @@ export type GridResponse = ApiEnvelope & {
   /** Libellés du notebook ; `riskRules[i]` est l’identifiant de `riskReductions[i]`. */
   dimensions: { structures: GridStructure[]; weights: GridWeights[]; riskReductions: string[]; riskRules: RiskRule[] }
   candidates: GridCandidates
-  /** Lignes de A et de B dans `candidates`. */
+  /** Lignes de A et de B dans `candidates` : en service dans la matrice élargie, anciennes dans la grille du notebook. */
   selected: Record<StrategyId, number>
+  /** Matrice élargie seulement : lignes des anciennes A et B. */
+  previous?: Record<StrategyId, number>
   /**
    * Validation glissante de la *procédure de choix* (pas d’un candidat isolé), à afficher
    * à côté du Sharpe en échantillon de tout candidat choisi dans la grille.

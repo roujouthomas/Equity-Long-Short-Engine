@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import type { GridResponse } from "../types.ts"
 import {
-  availableAtCap, betaOk, capOptions, choiceOf, exactStats, heatmap, indexGrid, neighbours, options, pickA, pickB, rank, returnAtSpread, rowOf, sharpeAtSpread,
+  availableAtCap, betaOk, capOptions, choiceOf, exactStats, criteriaOf, findWeights, heatmap, indexGrid, inService, neighbours, options, previousOf, previousRows, pillarsOf, pickA, pickB, rank, returnAtSpread, rowOf, scoresOf, sharpeAtSpread,
   strategyOf, structureIndex, weightBounds, weightsIndex,
 } from "./grid.ts"
 
@@ -61,6 +61,51 @@ test("structure et jeu de poids retrouvés par leurs valeurs", () => {
   assert.equal(weightsIndex(g, 20, 40), -1)
   assert.deepEqual(options(g, "minHoldMonths"), [0, 3])
   assert.deepEqual(weightBounds(g), { min: 10, max: 50, step: 5 })
+})
+
+test("critère et pilier ajoutés par le moteur : pris en compte sans changer le front", () => {
+  const g = tiny()
+  g.dimensions.structures = g.dimensions.structures.flatMap((s) => [{ ...s, sectorCapPct: 20 }, { ...s, sectorCapPct: 30 }])
+  assert.ok(criteriaOf(g).includes("sectorCapPct"))
+  assert.equal(structureIndex(g, { ...g.dimensions.structures[3]! }), 3)
+  // Quatre piliers : qualité au milieu, momentum reste le dernier.
+  const w = (lowRisk: number, dividendYield: number, quality: number) => {
+    const { momentum, ...first } = { lowRisk, dividendYield, quality, momentum: 100 - lowRisk - dividendYield - quality }
+    return { ...first, momentum }
+  }
+  g.dimensions.weights = [w(20, 30, 10), w(20, 30, 20), w(25, 30, 20)]
+  assert.deepEqual(pillarsOf(g), ["lowRisk", "dividendYield", "quality", "momentum"])
+  assert.equal(findWeights(g, w(20, 30, 20)), 1)
+  assert.equal(findWeights(g, w(20, 35, 20)), -1)
+  const rows = (current: Record<string, number>) => heatmap(g, 0, 0, current).cells.flat().filter((c) => c.row !== null).map((c) => c.row)
+  assert.deepEqual(rows(w(20, 30, 10)), [0])
+  assert.deepEqual(rows(w(20, 30, 20)), [1, 2])
+  assert.equal(neighbours(g, 1).count, 1)
+})
+
+test("matrice élargie : classement sur le Sharpe corrigé, anciennes A et B distinctes de celles en service", () => {
+  const g = tiny()
+  assert.equal(inService(g), false)
+  assert.equal(previousOf(g, 1), "A") // la grille du notebook ne connaît que les anciennes
+  g.previous = { A: 0, B: 3 }
+  g.candidates.sharpeCorrected = g.candidates.sharpe.map((s, i) => i === 2 ? 0.1 : s)
+  assert.equal(inService(g), true)
+  assert.deepEqual(previousRows(g), { A: 0, B: 3 })
+  assert.equal(strategyOf(g, 1), "A")
+  assert.equal(previousOf(g, 1), null)
+  assert.equal(previousOf(g, 3), "B")
+  assert.equal(strategyOf(g, 3), null)
+  assert.equal(scoresOf(g)[2], 0.1)
+  assert.deepEqual(rank(g, 2), { rank: 6, total: 6 }) // premier avec le Sharpe brut
+  close(heatmap(g, 0, 0).min, 0.1, 1e-12)
+})
+
+test("matrice élargie réelle : A et B sont les stratégies en service", () => {
+  const g = JSON.parse(readFileSync(new URL("../../long_short_stoxx600/resultats/grille_v4.json", import.meta.url), "utf8")) as GridResponse
+  assert.equal(inService(g), true)
+  assert.equal(g.candidates.sharpeCorrected!.length, g.count)
+  const api = readFileSync(new URL("../../backend/strategies.py", import.meta.url), "utf8")
+  for (const id of ["A", "B"] as const) assert.ok(api.includes(`"${id}": "${g.candidates.key[g.selected[id]]}"`), id)
 })
 
 test("Sharpe et rendement recalculés pour un autre spread", () => {
@@ -122,7 +167,7 @@ test("règles de choix de A et de B", () => {
 test("grille réelle : A et B du notebook retrouvés, paramètres de la fiche", () => {
   const g = JSON.parse(readFileSync(new URL("../../long_short_stoxx600/resultats/grille_v3.json", import.meta.url), "utf8")) as GridResponse
   const n = g.candidates.sharpe.length
-  for (const field of Object.keys(g.candidates) as (keyof GridResponse["candidates"])[]) assert.equal(g.candidates[field].length, n, field)
+  for (const field of Object.keys(g.candidates) as (keyof GridResponse["candidates"])[]) assert.equal(g.candidates[field]!.length, n, field)
   assert.equal(g.count, n)
   assert.equal(g.candidates.key.length, n)
   assert.equal(new Set(g.candidates.key).size, n)
