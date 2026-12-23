@@ -45,12 +45,26 @@ ENV_DONNEES_MOTEUR = "LS_STOXX600_DONNEES_MOTEUR"
 # Frais, turnover, exposition : recopiés de la fiche PDF. Performance de A et B : notebook v3
 # relancé le 14 décembre 2026 après correction du dividende de l'indice, compté deux fois dans la
 # fiche du 13 décembre (A 22,0 %/an et Sharpe 1,20 ; B 10,3 % et 1,23 avant correction).
+# A et B en service depuis le 23 décembre 2026 (engine/candidate.py) : module moteur, resultats/rets_v3.csv.
 REFERENCE_PERF = {
+    "A": {"sharpe": 1.647, "ret": 0.120, "vol": 0.067, "maxdd": -0.105, "beta": 0.007},
+    "B": {"sharpe": 1.768, "ret": 0.110, "vol": 0.057, "maxdd": -0.069, "beta": 0.011},
+    # page 1, colonne « STOXX 600 (prix) », en réalité dividendes réinvestis (ETF) : contrôle de la série d'indice
+    "STOXX600": {"sharpe": 0.61, "ret": 0.081, "vol": 0.132, "maxdd": -0.230},
+}
+REFERENCE_FRAIS = {"A": 1.062, "B": 0.946}  # % du capital par an
+REFERENCE_TURNOVER = {"A": 15.01, "B": 13.51}  # × capital par an
+REFERENCE_PIRE_MOIS = {"A": -0.0791, "B": -0.0510}  # novembre 2020
+REFERENCE_EXPOSITION_MOYENNE = {"A": 1.0, "B": 0.896}  # facteur de réduction du risque
+# valeur finale du portefeuille, base 100 (STOXX600 : dividendes réinvestis ; STOXX600_PRIX : indice de prix)
+REFERENCE_VALEUR_FINALE = {"A": 603.6, "B": 528.4, "STOXX600": 345, "STOXX600_PRIX": 232}
+
+# A et B du notebook v3 (§24, grille du 21 décembre 2026), en service jusqu'au 23 décembre : A_V3 et B_V3 du module.
+# Elles vérifient que le module et le notebook donnent les mêmes chiffres.
+REFERENCE_PERF_V3 = {
     # grille du 21 décembre 2026 (indice maison, plafond short, coupe-circuit) ; bêta contre l'indice maison
     "A": {"sharpe": 1.111, "ret": 0.176, "vol": 0.152, "maxdd": -0.216, "beta": -0.094},
     "B": {"sharpe": 1.147, "ret": 0.132, "vol": 0.108, "maxdd": -0.157, "beta": -0.071},
-    # page 1, colonne « STOXX 600 (prix) », en réalité dividendes réinvestis (ETF) : contrôle de la série d'indice
-    "STOXX600": {"sharpe": 0.61, "ret": 0.081, "vol": 0.132, "maxdd": -0.230},
 }
 
 # page 5 (tableau « Frais annuels », ligne « Frais totaux »), en % du capital par an
@@ -58,18 +72,17 @@ FICHE_FRAIS = {"A": 2.07, "B": 1.49}  # notebook §26 du 21 décembre 2026 (fich
 # page 1 et page 6 (« Turnover des jambes »), en multiple du capital par an
 FICHE_TURNOVER = {"A": 27.78, "B": 19.86}
 # pire mois, juillet 2025 (rendement mensuel total, décimal)
-REFERENCE_PIRE_MOIS = {"A": -0.1325, "B": -0.0951}
-# valeur finale du portefeuille, base 100 (STOXX600 : dividendes réinvestis ; STOXX600_PRIX : indice de prix)
-REFERENCE_VALEUR_FINALE = {"A": 1319, "B": 719.5, "STOXX600": 345, "STOXX600_PRIX": 232}
-# page 4 (fiche B) et page 5 (« Limites ») : exposition moyenne de B = 44 % du capital
-FICHE_EXPOSITION_MOYENNE_B = 0.671  # vol cible 10 % et coupe-circuit 4 %
+REFERENCE_PIRE_MOIS_V3 = {"A": -0.1325, "B": -0.0951}
+REFERENCE_VALEUR_FINALE_V3 = {"A": 1319, "B": 719.5}
+# exposition moyenne : coupe-circuit 4 % (A), vol cible 10 % et coupe-circuit 4 % (B), notebook §26
+REFERENCE_EXPOSITION_MOYENNE_V3 = {"A": 0.925, "B": 0.671}
 # page 5 (« Frais annuels ») : taux sans risque moyen crédité sur le capital, 0,61 %/an
 FICHE_RF_MOYEN = 0.0061
 # page 8 (« Hypothèses et paramètres ») : 191 mois, 2011-01 -> 2026-11
 FICHE_PERIODE = {"mois": 191, "debut": "2011-01", "fin": "2026-11"}
 
 # ---------------------------------------------------------------------------
-# Configurations figées des stratégies A et B
+# Configurations figées des stratégies A et B du notebook (A_V3 et B_V3 du module)
 # ---------------------------------------------------------------------------
 # Pages 2-3 (fiche A) et page 4 (fiche B). Les clés sont celles du dictionnaire
 # « candidat » du notebook (fonction decode, section 24 ; fin_run, section 22) :

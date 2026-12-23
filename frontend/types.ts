@@ -109,6 +109,12 @@ export type StrategyParams = {
   circuitBreakerPct?: number | null
   /** Plafond par titre de la jambe short, en %. */
   shortMaxWeightPct?: number
+  /** Scores comparés à ceux du même secteur. */
+  sectorNeutral?: boolean
+  /** Capitalisation minimale à la date du signal, en Md EUR. */
+  minCapBn?: number
+  /** beta : notionnel short réduit pour égaler le bêta de la jambe longue ; full : 100 % du capital. */
+  shortExposure?: "full" | "beta"
 }
 
 export type StrategyStats = {
@@ -122,7 +128,11 @@ export type StrategyStats = {
   turnover: number
   /** % du capital par an. */
   totalCostPct: number
+  /** Net du biais du survivant. */
   walkForwardSharpe?: number
+  /** Sharpe net du biais du survivant, à préférer au brut pour comparer. */
+  sharpeCorrected?: number
+  sortino?: number
 }
 
 export type StrategySummary = {
@@ -319,10 +329,10 @@ export type GridResponse = ApiEnvelope & {
   /** Libellés du notebook ; `riskRules[i]` est l’identifiant de `riskReductions[i]`. */
   dimensions: { structures: GridStructure[]; weights: GridWeights[]; riskReductions: string[]; riskRules: RiskRule[] }
   candidates: GridCandidates
-  /** Lignes de A et de B dans `candidates` ; dans la matrice élargie, lignes de leurs remplaçantes proposées. */
+  /** Lignes de A et de B dans `candidates` : en service dans la matrice élargie, anciennes dans la grille du notebook. */
   selected: Record<StrategyId, number>
-  /** Matrice élargie : lignes de A et de B officielles. Absent quand `selected` les donne déjà. */
-  official?: Record<StrategyId, number>
+  /** Matrice élargie seulement : lignes des anciennes A et B. */
+  previous?: Record<StrategyId, number>
   /**
    * Validation glissante de la *procédure de choix* (pas d’un candidat isolé), à afficher
    * à côté du Sharpe en échantillon de tout candidat choisi dans la grille.

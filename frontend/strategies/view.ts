@@ -59,6 +59,8 @@ function settings(strategies: StrategySummary[]) {
     ["Pondération dans une jambe", (s) => escape(s.params.weighting)],
     ["Plafond par titre", (s) => `${short(s.params.maxWeightPct)} %`],
     ["Plafond par titre vendu", (s) => `${short(s.params.shortMaxWeightPct ?? s.params.maxWeightPct)} %`],
+    ...(strategies.some((s) => s.params.sectorNeutral !== undefined) ? [["Neutralité sectorielle", (s) => s.params.sectorNeutral ? "scores comparés dans le même secteur" : "non"] as [string, (s: StrategySummary) => string]] : []),
+    ...(strategies.some((s) => s.params.minCapBn !== undefined) ? [["Capitalisation minimale", (s) => s.params.minCapBn ? `${short(s.params.minCapBn)} Md€` : "aucune"] as [string, (s: StrategySummary) => string]] : []),
     ["Rebalancement", (s) => escape(s.params.rebalancing)],
     ["Couverture du bêta", (s) => escape(s.params.hedge)],
     ["Cible de volatilité", (s) => s.params.volTargetPct === null ? "aucune" : `${short(s.params.volTargetPct)} %/an`],
@@ -121,11 +123,11 @@ function mount(content: HTMLElement, { mode, strategies, series, universe }: Loa
       if (a.dataset.tab === state.tab) a.setAttribute("aria-current", "page")
       else a.removeAttribute("aria-current")
     })
-    const s = series[state.id], returns = netReturns(), wf = summary().stats.walkForwardSharpe
+    const s = series[state.id], returns = netReturns(), { walkForwardSharpe: wf, sharpeCorrected } = summary().stats
     $("#st-subtitle").textContent = `${summary().name} · ${monthName(s.months[0]!)} à ${monthName(s.months.at(-1)!)}, après frais`
     $("#st-metrics").innerHTML = stats([
-      { name: "Sharpe en échantillon", value: num(sharpe(returns, s.riskFree)), detail: "en excès d’ESTER" },
-      { name: "Sharpe en validation glissante", value: wf === undefined ? "—" : num(wf), detail: "sans regard vers le futur", tone: "metric-wf" },
+      { name: "Sharpe en échantillon", value: num(sharpe(returns, s.riskFree)), detail: sharpeCorrected === undefined || !isDefault() ? "en excès d’ESTER" : `${num(sharpeCorrected)} net du biais du survivant` },
+      { name: "Sharpe en validation glissante", value: wf === undefined ? "—" : num(wf), detail: sharpeCorrected === undefined ? "sans regard vers le futur" : "sans regard vers le futur, net du biais", tone: "metric-wf" },
       { name: "Sortino", value: num(sortino(returns, s.riskFree)), detail: "ne compte que les baisses" },
       { name: "Rendement annuel", value: pct(annualisedReturn(returns)), detail: "composé" },
       { name: "Volatilité annuelle", value: pct(annualisedVolatility(returns)), detail: "écart-type mensuel × √12" },
@@ -233,7 +235,7 @@ function mount(content: HTMLElement, { mode, strategies, series, universe }: Loa
       const market = marketOf(series[state.id])
       body.innerHTML = `<section class="panel prose" aria-labelledby="limits-title"><h2 id="limits-title">Ce que ces chiffres ne disent pas</h2>
         <h3>Ils sont optimistes par construction</h3><p>Les réglages ont été choisis sur l’historique qui les évalue.${wf.length ? ` En les re-choisissant chaque année avec le seul passé, le Sharpe tombe à ${wf.map((s) => `${num(s.stats.walkForwardSharpe!)} pour ${s.id}`).join(" et ")}.` : ""}</p>
-        <h3>Les sociétés disparues manquent</h3><p>L’univers est la composition actuelle du STOXX 600 (biais du survivant). Référence des graphiques : ${escape(market.label.toLowerCase())}, ${escape(market.detail)}.</p>
+        <h3>Les sociétés disparues manquent</h3><p>L’univers est la composition actuelle du STOXX 600 (biais du survivant). ${list.some((s) => s.stats.sharpeCorrected !== undefined) ? `Net de ce biais, le Sharpe en échantillon est de ${list.map((s) => `${num(s.stats.sharpeCorrected!)} pour ${s.id}`).join(" et ")}. ` : ""}Référence des graphiques : ${escape(market.label.toLowerCase())}, ${escape(market.detail)}.</p>
         ${all.length ? `<h3>Précisions du moteur</h3><ul>${all.map((l) => `<li>${escape(l)}</li>`).join("")}</ul>` : ""}</section>`
     },
   }

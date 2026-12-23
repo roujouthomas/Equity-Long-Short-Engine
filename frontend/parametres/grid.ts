@@ -184,17 +184,20 @@ export function pickB(grid: GridResponse, drawdownTarget = grid.rules.drawdownTa
 }
 
 /** A ou B si la ligne est l’une des deux stratégies retenues. */
-export const strategyOf = (grid: GridResponse, row: number): StrategyId | null => {
-  const official = officialRows(grid)
-  return official.A === row ? "A" : official.B === row ? "B" : null
+export const strategyOf = (grid: GridResponse, row: number): StrategyId | null =>
+  grid.selected.A === row ? "A" : grid.selected.B === row ? "B" : null
+
+/** Vrai si A et B de cette grille sont les stratégies en service (matrice élargie) ; faux pour la grille du notebook, qui ne connaît que les anciennes. */
+export const inService = (grid: GridResponse) => grid.previous !== undefined
+
+/** Lignes des anciennes A et B. */
+export const previousRows = (grid: GridResponse) => grid.previous ?? grid.selected
+
+/** A ou B si la ligne est une ancienne stratégie, et non une stratégie en service. */
+export const previousOf = (grid: GridResponse, row: number): StrategyId | null => {
+  const old = previousRows(grid)
+  return old.A === row ? "A" : old.B === row ? "B" : null
 }
-
-/** Lignes de A et de B officielles : `official` dans la matrice élargie, `selected` sinon. */
-export const officialRows = (grid: GridResponse) => grid.official ?? grid.selected
-
-/** A ou B si la ligne est une remplaçante proposée (matrice élargie), et non une stratégie officielle. */
-export const proposalOf = (grid: GridResponse, row: number): StrategyId | null =>
-  !grid.official || strategyOf(grid, row) ? null : grid.selected.A === row ? "A" : grid.selected.B === row ? "B" : null
 
 /** Sharpe servant à classer et comparer : net du biais du survivant quand la grille le donne, brut sinon. */
 export const scoresOf = (grid: GridResponse) => grid.candidates.sharpeCorrected ?? grid.candidates.sharpe

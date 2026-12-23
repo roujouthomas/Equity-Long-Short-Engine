@@ -15,7 +15,7 @@ import pandas as pd
 
 from .config import DEFAULT_CONFIG
 from .data import DEFAULT_DATA_DIR, load_inputs
-from .features import LOWVOL_VARIANTS, MOM_VARIANTS, pillar_scores, signal_dates
+from .features import LOWVOL_VARIANTS, MOM_VARIANTS, pillar_scores, signal_dates, winsorize_cs, zscore_cs
 
 FX_COLUMNS = {"GBp": "EURGBP", "GBP": "EURGBP", "CHF": "EURCHF", "SEK": "EURSEK",
               "NOK": "EURNOK", "DKK": "EURDKK", "PLN": "EURPLN", "USD": "EURUSD"}
@@ -125,7 +125,42 @@ def build_holding_data(inputs, sig, is_me, features, cfg):
 
 def score_np(market, w, lv, mo):
     """Score total d'un jeu de poids (faible risque, dividende, momentum) : moyenne pondérée des z-scores de pilier."""
-    return (w[0] * market.lv_z[lv] + w[1] * market.dy_z + w[2] * market.mo_z[mo]) / float(sum(w))
+    return score_from(w, pillar_arrays(market, lv, mo))
+
+
+def pillar_arrays(market, lv, mo, sector_neutral=False, min_cap_bn=0):
+    """z-scores (faible risque, dividende, momentum) d'un candidat, dates x titres.
+
+    Sans option, ceux du notebook. `min_cap_bn` écarte les titres plus petits à la date du signal ;
+    `sector_neutral` retire à chaque score la moyenne du secteur. Les scores sont ensuite restandardisés.
+    """
+    if not sector_neutral and not min_cap_bn:
+        return market.lv_z[lv], market.dy_z, market.mo_z[mo]
+    cache = market.__dict__.setdefault("_pillar_cache", {})
+
+    def transformed(name, z):
+        key = (name, sector_neutral, min_cap_bn)
+        if key not in cache:
+            if min_cap_bn:
+                if "mcap" not in cache:
+                    from .benchmark import reconstructed_mcap_eur
+                    cache["mcap"] = reconstructed_mcap_eur(market.inputs, market.sig)
+                z = np.where(cache["mcap"] >= min_cap_bn * 1e9, z, np.nan)
+            df = pd.DataFrame(z, index=market.sig, columns=market.tickers)
+            if sector_neutral:
+                if market.inputs.universe is None:
+                    raise ValueError("La neutralité sectorielle demande universe.csv (colonne sector)")
+                sector = market.inputs.universe["sector"].reindex(market.tickers).fillna("inconnu").values
+                df = df - df.T.groupby(sector).transform("mean").T
+            cache[key] = zscore_cs(winsorize_cs(df, *market.cfg.winsor_q)).values
+        return cache[key]
+    return transformed(("lv", lv), market.lv_z[lv]), transformed("dy", market.dy_z), transformed(("mo", mo), market.mo_z[mo])
+
+
+def score_from(w, pillars):
+    """Score total : moyenne des z-scores de pilier (faible risque, dividende, momentum), pondérée par w."""
+    lv, dy, mo = pillars
+    return (w[0] * lv + w[1] * dy + w[2] * mo) / float(sum(w))
 
 
 def load_market(data_dir=DEFAULT_DATA_DIR, cfg=DEFAULT_CONFIG, inputs=None):

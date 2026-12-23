@@ -9,9 +9,9 @@ import { pageOf } from "../nav.ts"
 import { THEME_EVENT } from "../shell.ts"
 import { num, pageHeading, pct, short, skeleton, stats } from "../ui.ts"
 import type { GridResponse, GridStructure, GridWeights, StrategyId } from "../types.ts"
-import { extendedAvailable, loadExtendedGrid, loadGrid, type GridMode } from "./api.ts"
+import { loadExtendedGrid, loadGrid, type GridMode } from "./api.ts"
 import {
-  availableAtCap, betaOk, capOptions, choiceOf, criteriaOf, exactStats, findWeights, heatmap, indexGrid, neighbours, officialRows, options, pillarsOf, proposalOf, rank, returnAtSpread, rowOf, scoresOf, sharpeAtSpread, statsOf,
+  availableAtCap, betaOk, capOptions, choiceOf, criteriaOf, exactStats, findWeights, heatmap, indexGrid, inService, neighbours, options, pillarsOf, previousOf, previousRows, rank, returnAtSpread, rowOf, scoresOf, sharpeAtSpread, statsOf,
   strategyOf, structureIndex, weightBounds,
 } from "./grid.ts"
 import { monthName } from "../strategies/charts.ts"
@@ -49,27 +49,28 @@ type FormState = { structure: GridStructure; weights: GridWeights; riskReduction
 let teardown: (() => void) | undefined
 let data: ReturnType<typeof loadGrid> | undefined
 let extendedData: ReturnType<typeof loadGrid> | undefined
-/** Matrice affichée ; null tant que la page n’a pas été ouverte (celle du candidat choisi). */
+/** Matrice affichée ; null tant que la page n’a pas été ouverte (celle du candidat choisi, sinon l’élargie). */
 let extended: boolean | null = null
-let extendedServed: Promise<boolean> | undefined
+
+function load() {
+  extended ??= getSelection()?.extended ?? true
+  if (extended) return extendedData ??= loadExtendedGrid().catch((error: unknown) => { extendedData = undefined; throw error })
+  return data ??= loadGrid().catch((error: unknown) => { data = undefined; throw error })
+}
 
 /** Commence à charger la grille (plusieurs Mo) dès que le pointeur arrive sur le lien du menu. */
-export const preloadGrid = () => { data ??= loadGrid(); data.catch(() => { data = undefined }) }
+export const preloadGrid = () => { load().catch(() => {}) }
 
 export function renderParametres(content: HTMLElement) {
   teardown?.()
   content.setAttribute("aria-busy", "true")
   content.innerHTML = skeleton("Chargement de tous les candidats…")
-  const load = async () => {
-    const served = await (extendedServed ??= extendedAvailable())
-    extended = served && (extended ?? getSelection()?.extended ?? false)
-    return { served, ...await (extended ? extendedData ??= loadExtendedGrid() : data ??= loadGrid()) }
-  }
-  void load().then(({ served, mode, grid }) => {
-    if (!content.isConnected || pageOf(location.hash.slice(1)) !== "parametres") return
-    mount(content, grid, mode, served)
+  const wanted = load()
+  void wanted.then(({ mode, grid }) => {
+    // Une autre matrice a pu être demandée pendant le chargement.
+    if (!content.isConnected || pageOf(location.hash.slice(1)) !== "parametres" || wanted !== (extended ? extendedData : data)) return
+    mount(content, grid, mode)
   }).catch((error: unknown) => {
-    if (extended) { extendedData = undefined; extended = false } else data = undefined
     if (pageOf(location.hash.slice(1)) !== "parametres") return
     content.innerHTML = `<h1>Grille indisponible</h1><p role="alert">${escape(error instanceof Error ? error.message : String(error))}</p>`
   }).finally(() => content.setAttribute("aria-busy", "false"))
@@ -80,7 +81,7 @@ function select(id: string, label: string, values: Value[], current: Value, text
     `<option value="${escape(String(v))}" ${v === current ? "selected" : ""}>${escape(text(v))}</option>`).join("")}</select></label>`
 }
 
-function mount(content: HTMLElement, grid: GridResponse, mode: GridMode, extendedServed: boolean) {
+function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
   const index = indexGrid(grid)
   const bounds = weightBounds(grid)
   const ref = grid.rules.spreadBps
@@ -90,10 +91,10 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode, extende
 
   // État initial : candidat déjà choisi s’il existe encore dans la grille, sinon A.
   const previous = getSelection()
-  const official = officialRows(grid), corrected = grid.candidates.sharpeCorrected !== undefined
+  const serving = inService(grid), old = previousRows(grid), corrected = grid.candidates.sharpeCorrected !== undefined
   const scores = scoresOf(grid)
   const known = previous ? grid.candidates.key.indexOf(previous.key) : -1
-  const startRow = known >= 0 ? known : official.A
+  const startRow = known >= 0 ? known : grid.selected.A
   const start = choiceOf(grid, startRow)
   const state: FormState = {
     structure: { ...grid.dimensions.structures[start.structure]! }, weights: { ...grid.dimensions.weights[start.weights]! },
@@ -107,9 +108,9 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode, extende
   const src = grid.source
   content.innerHTML = `
     ${pageHeading("Matrice des candidats", `${int.format(n)} candidats, de ${escape(monthName(grid.period.start))} à ${escape(monthName(grid.period.end))}. Réglez les critères, ou cliquez dans un graphique.`,
-      `<div class="segments" role="group" aria-label="Charger une stratégie">${ids.map((id) => `<button type="button" data-load="${official[id]}">Charger ${id}</button>`).join("")}${grid.official ? ids.map((id) => `<button type="button" data-load="${grid.selected[id]}">${id} proposée</button>`).join("") : ""}</div>`)}
-    ${extendedServed ? `<div class="grid-choice"><div class="segments" role="group" aria-label="Matrice affichée"><button type="button" data-extended="0" aria-pressed="${!grid.official}">Matrice actuelle</button><button type="button" data-extended="1" aria-pressed="${!!grid.official}">Matrice élargie</button></div>
-      ${corrected ? "<p>Le Sharpe affiché est corrigé du biais du survivant. A et B « proposées » sont des remplaçantes à l’étude : les stratégies officielles ne changent pas.</p>" : ""}</div>` : ""}
+      `<div class="segments" role="group" aria-label="Charger une stratégie">${serving ? ids.map((id) => `<button type="button" data-load="${grid.selected[id]}">Charger ${id}</button>`).join("") : ""}${ids.map((id) => `<button type="button" data-load="${old[id]}">Ancienne ${id}</button>`).join("")}</div>`)}
+    <div class="grid-choice"><div class="segments" role="group" aria-label="Matrice affichée"><button type="button" data-extended="1" aria-pressed="${serving}">Matrice élargie</button><button type="button" data-extended="0" aria-pressed="${!serving}">Grille du notebook</button></div>
+      <p>${serving ? "Le Sharpe affiché est corrigé du biais du survivant." : "A et B en service ont des critères absents de cette grille : elle ne contient que les anciennes. Sharpe brut."}</p></div>
     ${mode === "prerecorded" ? '<p class="notice">Grille préenregistrée : l’API du moteur ne répond pas.</p>' : ""}
     <div class="matrix">
       <form class="matrix-form" novalidate aria-label="Critères du candidat">
@@ -157,7 +158,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode, extende
         <details class="panel read-first"><summary><h2>À lire avant de choisir</h2></summary>
           <ul>
             <li><strong>Tous ces chiffres sont en échantillon.</strong> Les ${int.format(n)} candidats sont évalués sur l’historique qui sert aussi à les choisir : le meilleur Sharpe de la grille est optimiste par construction.</li>
-            <li><strong>Validation glissante.</strong> En re-choisissant les réglages chaque année avec le seul passé, le Sharpe ${corrected ? "brut " : ""}tombe à ${ids.map((id) => `${num(grid.walkForward[id].sharpe)} (${id}${corrected ? " proposée" : ""}), contre ${num(grid.walkForward[id].inSampleSharpeSameMonths)} en échantillon sur les mêmes ${grid.walkForward[id].months} mois`).join(" et ")}. Elle n’est calculée que pour ces deux-là.</li>
+            <li><strong>Validation glissante.</strong> En re-choisissant les réglages chaque année avec le seul passé, le Sharpe ${corrected ? "brut " : ""}tombe à ${ids.map((id) => `${num(grid.walkForward[id].sharpe)} (${serving ? id : `ancienne ${id}`}), contre ${num(grid.walkForward[id].inSampleSharpeSameMonths)} en échantillon sur les mêmes ${grid.walkForward[id].months} mois`).join(" et ")}. Elle n’est calculée que pour ces deux-là.</li>
             <li><strong>Préférez un plateau à un pic.</strong> Un bon candidat garde un Sharpe proche quand on bouge un poids de ${bounds.step} points et sur les deux moitiés de la période.</li>
             <li><strong>Deux moteurs.</strong> La grille est une approximation mensuelle, au plafond de ${short(grid.rules.maxWeightPct)} %. ${grid.dailyExact ? `Pour ${ids.join(" et ")}, la page affiche le moteur quotidien exact, seul calculé pour les autres plafonds.` : "Le moteur quotidien exact donne des chiffres un peu différents."}</li>
             ${grid.limits.map((l) => `<li>${escape(l)}</li>`).join("")}
@@ -196,9 +197,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode, extende
     const box = $("#cand-metrics")
     if (row === null) { box.innerHTML = '<div class="metric"><dt>Candidat</dt><dd>—</dd><dd class="metric-detail">combinaison hors de la grille</dd></div>'; return }
     const id = strategyOf(grid, row)
-    // Matrice élargie : la validation glissante est celle du choix des remplaçantes, pas de A et B officielles.
-    const wfId = grid.official ? proposalOf(grid, row) : id
-    const wf = wfId ? grid.walkForward[wfId] : null
+    const wf = id ? grid.walkForward[id] : null
     const ex = exactStats(grid, row, state.capPct)
     if (!ex && !availableAtCap(grid, row, state.capPct)) {
       box.innerHTML = `<div class="metric"><dt>Candidat</dt><dd>—</dd><dd class="metric-detail">plafond de ${short(state.capPct)} % calculé pour A et B seulement</dd></div>`
@@ -213,7 +212,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode, extende
         ? `moteur quotidien exact, ${spreadTxt}`
         : corrected ? `brut : ${num(atSpread(grid.candidates.sharpe[row]!, row))}, ${spreadTxt}` : `approximation mensuelle, ${spreadTxt}`],
       ["Sharpe en validation glissante", wf ? num(wf.sharpeCorrected ?? wf.sharpe) : "non calculé",
-        wf ? wf.sharpeCorrected !== undefined ? `corrigé ; brut : ${num(wf.sharpe)}, contre ${num(wf.inSampleSharpeSameMonths)} en échantillon` : `de ${monthName(wf.start)} à ${monthName(wf.end)}, contre ${num(wf.inSampleSharpeSameMonths)} en échantillon` : grid.official ? "seulement pour A et B proposées" : `repère : ${ids.map((x) => `${x} ${num(grid.walkForward[x].sharpe)}`).join(", ")}`],
+        wf ? wf.sharpeCorrected !== undefined ? `corrigé ; brut : ${num(wf.sharpe)}, contre ${num(wf.inSampleSharpeSameMonths)} en échantillon` : `de ${monthName(wf.start)} à ${monthName(wf.end)}, contre ${num(wf.inSampleSharpeSameMonths)} en échantillon` : `repère : ${ids.map((x) => `${x} ${num(grid.walkForward[x].sharpeCorrected ?? grid.walkForward[x].sharpe)}`).join(", ")}`],
       ...(grid.candidates.sortino ? [["Sortino", num(grid.candidates.sortino[row]!), `brut, spread ${short(ref)} bps`] as [string, string, string]] : []),
       ["Rendement annuel", pct(ret), corrected ? "composé, brut" : ex ? "composé" : "composé, approximation"],
       ["Perte maximale", pct(st.maxDrawdown), corrected ? "depuis le plus haut, brute" : "depuis le plus haut"],
@@ -230,8 +229,9 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode, extende
     const id = strategyOf(grid, row)
     const notes: string[] = []
     if (!availableAtCap(grid, row, state.capPct)) notes.push(`<strong>Plafond ${short(state.capPct)} %</strong> : seuls A et B ont été simulés avec ce plafond (moteur quotidien exact). Revenez à ${num(grid.rules.maxWeightPct, 0)} % ou chargez A ou B.`)
-    if (id) notes.push(`<strong>Stratégie ${id}</strong> : retenue par le moteur${id === "A" ? " (meilleur Sharpe, bêta dans la tolérance)" : ` (meilleur Sharpe avec une perte maximale limitée à ${pct(grid.rules.drawdownTarget, 0)})`}.`)
-    else if (proposalOf(grid, row)) notes.push(`<strong>Remplaçante proposée pour ${proposalOf(grid, row)}</strong>, pas encore adoptée.`)
+    const oldId = previousOf(grid, row)
+    if (oldId) notes.push(`<strong>Ancienne stratégie ${oldId}</strong>, remplacée le 23 décembre 2026.`)
+    else if (id) notes.push(`<strong>Stratégie ${id}</strong>, en service.`)
     else if (availableAtCap(grid, row, state.capPct)) notes.push(`Ce candidat n’a pas de validation glissante : son Sharpe de ${num(adj(row))} est à lire comme un plafond, pas comme une prévision.`)
     if (!betaOk(st.beta, grid.rules.betaTolerance)) notes.push(`<strong>Bêta hors tolérance</strong> : ${num(st.beta)} contre ±${num(grid.rules.betaTolerance)}. Le portefeuille n’est pas neutre au marché.`)
     if (st.maxDrawdown < grid.rules.drawdownTarget) notes.push(`<strong>Perte maximale</strong> : ${pct(st.maxDrawdown)}, sous la limite de ${pct(grid.rules.drawdownTarget, 0)} retenue pour B.`)
@@ -269,7 +269,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode, extende
       <tbody>${h.cells.map((line, i) => `<tr><th scope="row" class="number">${h.axis[i]}</th>${line.map((c) => {
         if (c.row === null) return '<td class="empty"></td>'
         const v = adj(c.row)
-        const mark = strategyOf(grid, c.row)
+        const mark = serving ? strategyOf(grid, c.row) : null
         const selected = c.row === row
         return `<td><button type="button" data-row="${c.row}" style="--heat:${tone(v)}%" class="${selected ? "selected" : ""}${tone(v) > 55 ? " strong" : ""}"
           aria-pressed="${selected}" aria-label="${escape(Object.entries(grid.dimensions.weights[grid.candidates.weights[c.row]!]!).map(([k, x]) => `${pillarLabel(k)} ${x} %`).join(", "))} : Sharpe ${num(v)}${mark ? `, stratégie ${mark}` : ""}">${num(v)}${mark ? `<sup>${mark}</sup>` : ""}</button></td>`
@@ -295,12 +295,12 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode, extende
     }
     points.sort((a, b) => (a.layer === "family" ? 1 : 0) - (b.layer === "family" ? 1 : 0))
     const marks: ScatterMark[] = ids.map((id) => {
-      const r = official[id]
-      return { row: r, x: -c.maxDrawdown[r]! * 100, y: adj(r), tone: id === "A" ? "a" : "b", label: c.riskReduction[r] === rr ? id : `${id}*` }
-    })
-    if (grid.official) for (const id of ids) {
       const r = grid.selected[id]
-      marks.push({ row: r, x: -c.maxDrawdown[r]! * 100, y: adj(r), tone: id === "A" ? "a" : "b", label: `${id} proposée${c.riskReduction[r] === rr ? "" : "*"}` })
+      return { row: r, x: -c.maxDrawdown[r]! * 100, y: adj(r), tone: id === "A" ? "a" : "b", label: `${serving ? id : `ancienne ${id}`}${c.riskReduction[r] === rr ? "" : "*"}` }
+    })
+    if (serving) for (const id of ids) {
+      const r = old[id]
+      marks.push({ row: r, x: -c.maxDrawdown[r]! * 100, y: adj(r), tone: id === "A" ? "a" : "b", label: `ancienne ${id}${c.riskReduction[r] === rr ? "" : "*"}` })
     }
     if (row !== null) marks.push({ row, x: -c.maxDrawdown[row]! * 100, y: adj(row), tone: "selected", label: "candidat" })
     scatter = drawScatter(canvas, {
@@ -370,7 +370,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode, extende
     const ex = exactStats(grid, row, state.capPct)
     const st = ex ?? statsOf(grid, row)
     setSelection({
-      row, extended: !!grid.official, key: grid.candidates.key[row]!, strategy: strategyOf(grid, row),
+      row, extended: serving, key: grid.candidates.key[row]!, strategy: serving ? strategyOf(grid, row) : null,
       structure: grid.dimensions.structures[ch.structure]!, weights: grid.dimensions.weights[ch.weights]!,
       riskReduction: grid.dimensions.riskReductions[ch.riskReduction]!,
       stats: { sharpe: ex ? sharpeAtSpread(ex.sharpe, ex.volatility, ex.turnover, ref, state.spreadBps) : adj(row), annualReturn: returnAtSpread(st.annualReturn, st.turnover, ref, state.spreadBps), volatility: st.volatility,

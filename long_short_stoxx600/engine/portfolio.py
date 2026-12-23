@@ -6,7 +6,7 @@ l'excédent sur les autres titres de la jambe.
 """
 import numpy as np
 
-from .market import score_np
+from .market import pillar_arrays, score_from, score_np
 
 WEIGHTING = {"eq": "equal", "ivol": "invvol"}
 
@@ -80,3 +80,31 @@ def legs(market, lv, mo, scheme, hold, w, cap=None, short_cap=None):
     sl, ss, _ = selections(market, w, lv, mo, hold)
     return (leg_matrix(sl, scheme, cfg.long_exposure, cap, market.vol1y),
             leg_matrix(ss, scheme, cfg.short_exposure, short_cap, market.vol1y))
+
+
+SHORT_BETA_BOUNDS = (0.3, 1.0)
+
+
+def beta_matched_short(Wl, Ws, betax):
+    """Réduit la jambe short pour que son bêta égale celui de la jambe longue (facteur entre 0,3 et 1, par date).
+
+    Les shorts ont un bêta environ double des longs : à 100 % / 100 %, le portefeuille est fortement short du
+    marché et le future ne corrige qu'un bêta moyen, pas les rebonds des titres risqués.
+    """
+    bl, bs = (Wl * betax).sum(axis=1), (Ws * betax).sum(axis=1)
+    return Ws * np.clip(bl / np.maximum(bs, 0.1), *SHORT_BETA_BOUNDS)[:, None]
+
+
+def candidate_legs(market, candidate, betax, cap=None, short_cap=None):
+    """Poids cibles des deux jambes d'un candidat, critères de la matrice élargie compris."""
+    cfg, c = market.cfg, candidate
+    if not c.sector_neutral and not c.min_cap_bn and c.leg_size == cfg.n_long == cfg.n_short:
+        Wl, Ws = legs(market, c.low_risk, c.momentum, c.scheme, c.hold, c.weights, cap, short_cap)
+    else:
+        cap = cfg.position_cap if cap is None else cap
+        S = score_from(c.weights, pillar_arrays(market, c.low_risk, c.momentum, c.sector_neutral, c.min_cap_bn))
+        thr = max(market.thr, 2 * c.leg_size)
+        Wl = leg_matrix(select_leg(S, c.leg_size, +1, c.hold, thr), c.scheme, cfg.long_exposure, cap, market.vol1y)
+        Ws = leg_matrix(select_leg(S, c.leg_size, -1, c.hold, thr), c.scheme, cfg.short_exposure,
+                        cap if short_cap is None else short_cap, market.vol1y)
+    return (Wl, beta_matched_short(Wl, Ws, betax)) if c.short_exposure == "beta" else (Wl, Ws)

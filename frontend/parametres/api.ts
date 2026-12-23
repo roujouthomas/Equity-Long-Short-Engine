@@ -1,8 +1,9 @@
-// Chargement de la grille des candidats : API du moteur si elle répond (GET api/grid), sinon l’export du notebook embarqué au build.
+// Chargement de la grille des candidats : API du moteur si elle répond (GET api/grid/extended ou api/grid), sinon l’export embarqué au build.
+import extendedGridUrl from "../../long_short_stoxx600/resultats/grille_v4.json?url"
 import gridUrl from "../../long_short_stoxx600/resultats/grille_v3.json?url"
 import type { GridResponse } from "../types.ts"
 
-/** live : API du moteur ; prerecorded : export du notebook (long_short_stoxx600/resultats/grille_v3.json). */
+/** live : API du moteur ; prerecorded : export du moteur (long_short_stoxx600/resultats/grille_v4.json ou grille_v3.json). */
 export type GridMode = "live" | "prerecorded"
 
 const isGrid = (value: unknown): value is GridResponse =>
@@ -16,17 +17,15 @@ async function fetchGrid(url: URL): Promise<GridResponse> {
   return body
 }
 
-export async function loadGrid(): Promise<{ mode: GridMode; grid: GridResponse }> {
+async function load(route: string, bundled: string): Promise<{ mode: GridMode; grid: GridResponse }> {
   try {
-    return { mode: "live", grid: await fetchGrid(new URL("api/grid", document.baseURI)) }
+    return { mode: "live", grid: await fetchGrid(new URL(route, document.baseURI)) }
   } catch {
-    return { mode: "prerecorded", grid: await fetchGrid(new URL(gridUrl, document.baseURI)) }
+    return { mode: "prerecorded", grid: await fetchGrid(new URL(bundled, document.baseURI)) }
   }
 }
 
-const extendedUrl = () => new URL("api/grid/extended", document.baseURI)
-
-/** Matrice élargie : servie par le moteur local seulement ; absente de la démo publiée. */
-export const extendedAvailable = () => fetch(extendedUrl(), { method: "HEAD" })
-  .then((r) => r.ok && (r.headers.get("content-type") ?? "").includes("json"), () => false)
-export const loadExtendedGrid = async (): Promise<{ mode: GridMode; grid: GridResponse }> => ({ mode: "live", grid: await fetchGrid(extendedUrl()) })
+/** Matrice élargie, qui contient A et B en service. */
+export const loadExtendedGrid = () => load("api/grid/extended", extendedGridUrl)
+/** Grille du notebook, avec les anciennes A et B. */
+export const loadGrid = () => load("api/grid", gridUrl)

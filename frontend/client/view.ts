@@ -220,7 +220,7 @@ function report(
 
     <section class="report-section">
       <h2>2. La stratégie</h2>
-      <p>Le portefeuille achète ${p.longCount} titres et vend à découvert ${p.shortCount} titres du STOXX 600, classés par un score mêlant plusieurs critères : ${escape(Object.keys(p.pillarWeights).map((k) => pillarLabel(k).toLowerCase()).join(", "))}. Un future sur l’indice neutralise le bêta : la performance dépend de l’écart entre titres achetés et vendus, peu du marché.${p.volTargetPct !== null ? ` L’exposition est réduite quand la volatilité dépasse ${num(p.volTargetPct, 0)} %/an.` : ""}${p.circuitBreakerPct != null ? ` Après un mois de perte supérieure à ${num(p.circuitBreakerPct, 0)} %, l’exposition est divisée par deux, puis remonte en quelques mois.` : ""}</p>
+      <p>Le portefeuille achète ${p.longCount} titres et vend à découvert ${p.shortCount} titres du STOXX 600, classés par un score mêlant plusieurs critères : ${escape(Object.keys(p.pillarWeights).map((k) => pillarLabel(k).toLowerCase()).join(", "))}. ${p.shortExposure === "beta" ? "La jambe vendue est réduite pour égaler le bêta de la jambe achetée, et un future sur l’indice couvre l’écart restant" : "Un future sur l’indice neutralise le bêta"} : la performance dépend de l’écart entre titres achetés et vendus, peu du marché.${p.volTargetPct !== null ? ` L’exposition est réduite quand la volatilité dépasse ${num(p.volTargetPct, 0)} %/an.` : ""}${p.circuitBreakerPct != null ? ` Après un mois de perte supérieure à ${num(p.circuitBreakerPct, 0)} %, l’exposition est divisée par deux, puis remonte en quelques mois.` : ""}</p>
       <table class="report-table"><tbody>
         ${row(`Poids des critères (${escape(pillarNames(p.pillarWeights))})`, weightsLabel(p.pillarWeights))}
         ${row("Jambes", `${p.longCount} longs / ${p.shortCount} shorts`)}
@@ -230,7 +230,7 @@ function report(
         ${row("Couverture du bêta", escape(p.hedge))}
         ${row("Cible de volatilité", p.volTargetPct === null ? "aucune" : `${num(p.volTargetPct, 0)} %/an`)}
       </tbody></table>
-      ${source("poids et plafond en % du capital", loaded, "paramètres figés de la fiche")}
+      ${source("poids et plafond en % du capital", loaded, "paramètres figés de la stratégie")}
     </section>
 
     <section class="report-section">
@@ -240,7 +240,8 @@ function report(
         ${row("Rendement annualisé", pct(st.annualReturn, 1, true), pct(m.annualReturn, 1, true))}
         ${row("Volatilité annualisée", pct(st.volatility), pct(m.volatility))}
         ${row("Sharpe en échantillon", num(inSample), num(m.sharpe))}
-        ${row("Sharpe en validation glissante", wf === undefined ? "—" : `<strong>${num(wf)}</strong>`, "—")}
+        ${s.stats.sharpeCorrected === undefined ? "" : row("Sharpe en échantillon, net du biais du survivant", num(s.stats.sharpeCorrected), "—")}
+        ${row(`Sharpe en validation glissante${s.stats.sharpeCorrected === undefined ? "" : ", net du biais"}`, wf === undefined ? "—" : `<strong>${num(wf)}</strong>`, "—")}
         ${row("Sortino en échantillon", num(st.sortino), num(m.sortino))}
         ${row("Max drawdown", pct(st.maxDrawdown), pct(m.maxDrawdown))}
         ${row("Pire mois", pct(st.worstMonth), pct(m.worstMonth))}
@@ -278,12 +279,12 @@ function report(
     <section class="report-section mentions">
       <h2>5. Avertissements</h2>
       <ul>
-        <li><strong>Chiffres en échantillon optimistes.</strong> Les paramètres de A et B ont été choisis, parmi tous les candidats de la grille, sur la période même qui est présentée. En validation glissante, sans regard vers le futur, le Sharpe tombe à ${num(wfOf("A"))} pour A et ${num(wfOf("B"))} pour B, contre ${num(inSample)} en échantillon pour ${id}.</li>
+        <li><strong>Chiffres en échantillon optimistes.</strong> Les paramètres de A et B ont été choisis en partie sur la période même qui est présentée. En validation glissante, sans regard vers le futur, le Sharpe tombe à ${num(wfOf("A"))} pour A et ${num(wfOf("B"))} pour B, contre ${num(s.stats.sharpeCorrected ?? inSample)} en échantillon pour ${id}${s.stats.sharpeCorrected === undefined ? "" : " (chiffres nets du biais du survivant)"}.</li>
         <li><strong>Biais du survivant.</strong> L’univers est celui des titres actuellement dans le STOXX 600 : les sociétés sorties de l’indice (faillites, rachats) sont absentes, ce qui flatte les résultats passés.</li>
         <li><strong>Les performances passées ne préjugent pas des performances futures.</strong> Résultats simulés, et non ceux d’un portefeuille réel. Le capital n’est pas garanti : la vente à découvert peut entraîner des pertes supérieures à celles d’un placement en actions classique.</li>
       </ul>
       ${limits.length ? `<h3>Précisions du moteur</h3><ul>${limits.map((l) => `<li>${escape(l)}</li>`).join("")}</ul>` : ""}
-      ${source("Sharpe annualisé", loaded, "Sharpe en validation glissante : notebook du moteur, §24")}
+      ${source("Sharpe annualisé", loaded, "Sharpe en validation glissante : resultats/analyse_criteres_v4.txt, net du biais du survivant")}
     </section>`
 }
 

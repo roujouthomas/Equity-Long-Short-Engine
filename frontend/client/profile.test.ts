@@ -11,8 +11,8 @@ const close = (actual: number, expected: number, tolerance: number) =>
 
 const answers = (horizonYears: number, maxLossPct: number, objective: ClientAnswers["objective"] = "balanced"): ClientAnswers =>
   ({ horizonYears, maxLossPct, objective })
-// Max drawdowns de rets_v3.csv (A −21,6 %, B −15,7 %).
-const dd = { A: -0.216, B: -0.157 }
+// Max drawdowns de rets_v3.csv (A −10,5 %, B −6,9 %).
+const dd = { A: -0.105, B: -0.069 }
 
 test("profil prudent : horizon court ou perte acceptable faible, même avec un objectif de performance", () => {
   assert.equal(riskProfile(answers(2, 30, "performance")), "prudent")
@@ -40,7 +40,7 @@ test("recommandation : prudent et équilibré → B, dynamique → A", () => {
 })
 
 test("raisons : chiffres tirés des données, pas écrits en dur", () => {
-  assert.match(recommend(answers(4, 15), dd).reasons.at(-1)!, /−21,6 % pour A, −15,7 % pour B/)
+  assert.match(recommend(answers(4, 15), dd).reasons.at(-1)!, /−10,5 % pour A, −6,9 % pour B/)
   assert.match(recommend(answers(1, 5), dd, 10).reasons.at(-1)!, /cible de 10 %/)
   assert.doesNotMatch(recommend(answers(1, 5), dd).reasons.join(" "), /cible/)
 })
@@ -50,8 +50,9 @@ test("avertissement quand la perte acceptable est plus faible que le max drawdow
   assert.equal(lossExceeded(13.5, -0.135), false)
   assert.equal(lossExceeded(14, -0.135), false)
   assert.equal(lossExceeded(10, Number.NaN), false)
-  assert.equal(recommend(answers(8, 20, "performance"), dd).lossExceeded, true) // A : −21,6 % > 20 %
-  assert.equal(recommend(answers(4, 16), dd).lossExceeded, false) // B : −15,7 % < 16 %
+  assert.equal(recommend(answers(8, 20, "performance"), dd).lossExceeded, false) // A : −10,5 %
+  assert.equal(recommend(answers(1, 6), dd).lossExceeded, true) // B : −6,9 % dépasse 6 %
+  assert.equal(recommend(answers(1, 7), dd).lossExceeded, false)
 })
 
 test("volatilité annualisée, pire mois et part de mois positifs", () => {
@@ -65,8 +66,8 @@ test("chiffres du rapport sur rets_v3.csv : max drawdown de A et B", () => {
   const table = parseReturnsCsv(readFileSync(new URL("../../long_short_stoxx600/resultats/rets_v3.csv", import.meta.url), "utf8"))
   const a = reportStats(table.A, table.RF)
   const b = reportStats(table.B, table.RF)
-  close(a.maxDrawdown, -0.216, 0.001)
-  close(b.maxDrawdown, -0.157, 0.001)
+  close(a.maxDrawdown, -0.105, 0.001)
+  close(b.maxDrawdown, -0.0686, 0.001)
   assert.ok(b.volatility < a.volatility)
   close(a.cumulative, (1 + a.annualReturn) ** (table.A.length / 12) - 1, 1e-9)
 })

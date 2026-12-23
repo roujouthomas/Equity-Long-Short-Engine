@@ -2,6 +2,9 @@
 
 Ce document retrace les étapes du projet, de la première version du moteur aux deux stratégies finales A et B. Pour chaque étape : ce qui a été fait, le résultat observé et la raison du passage à l'étape suivante.
 
+> [!NOTE]
+> Ce document s'arrête aux A et B du notebook v3. Elles ont été remplacées le 23 décembre 2026 : voir [`analyse_criteres_2026-12-22.md`](analyse_criteres_2026-12-22.md).
+
 > [!WARNING]
 > **Limites : à lire avant tout chiffre de ce document**
 >

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import type { GridResponse } from "../types.ts"
 import {
-  availableAtCap, betaOk, capOptions, choiceOf, exactStats, criteriaOf, findWeights, heatmap, indexGrid, neighbours, officialRows, options, pillarsOf, pickA, pickB, proposalOf, rank, returnAtSpread, rowOf, scoresOf, sharpeAtSpread,
+  availableAtCap, betaOk, capOptions, choiceOf, exactStats, criteriaOf, findWeights, heatmap, indexGrid, inService, neighbours, options, previousOf, previousRows, pillarsOf, pickA, pickB, rank, returnAtSpread, rowOf, scoresOf, sharpeAtSpread,
   strategyOf, structureIndex, weightBounds, weightsIndex,
 } from "./grid.ts"
 
@@ -83,19 +83,29 @@ test("critère et pilier ajoutés par le moteur : pris en compte sans changer le
   assert.equal(neighbours(g, 1).count, 1)
 })
 
-test("matrice élargie : classement sur le Sharpe corrigé, remplaçantes distinctes de A et B officielles", () => {
+test("matrice élargie : classement sur le Sharpe corrigé, anciennes A et B distinctes de celles en service", () => {
   const g = tiny()
-  assert.equal(proposalOf(g, 1), null)
-  g.official = { A: 0, B: 7 }
+  assert.equal(inService(g), false)
+  assert.equal(previousOf(g, 1), "A") // la grille du notebook ne connaît que les anciennes
+  g.previous = { A: 0, B: 3 }
   g.candidates.sharpeCorrected = g.candidates.sharpe.map((s, i) => i === 2 ? 0.1 : s)
-  assert.deepEqual(officialRows(g), { A: 0, B: 7 })
-  assert.equal(strategyOf(g, 1), null)
-  assert.equal(proposalOf(g, 1), "A")
-  assert.equal(strategyOf(g, 7), "B")
-  assert.equal(proposalOf(g, 7), null)
+  assert.equal(inService(g), true)
+  assert.deepEqual(previousRows(g), { A: 0, B: 3 })
+  assert.equal(strategyOf(g, 1), "A")
+  assert.equal(previousOf(g, 1), null)
+  assert.equal(previousOf(g, 3), "B")
+  assert.equal(strategyOf(g, 3), null)
   assert.equal(scoresOf(g)[2], 0.1)
   assert.deepEqual(rank(g, 2), { rank: 6, total: 6 }) // premier avec le Sharpe brut
   close(heatmap(g, 0, 0).min, 0.1, 1e-12)
+})
+
+test("matrice élargie réelle : A et B sont les stratégies en service", () => {
+  const g = JSON.parse(readFileSync(new URL("../../long_short_stoxx600/resultats/grille_v4.json", import.meta.url), "utf8")) as GridResponse
+  assert.equal(inService(g), true)
+  assert.equal(g.candidates.sharpeCorrected!.length, g.count)
+  const api = readFileSync(new URL("../../backend/strategies.py", import.meta.url), "utf8")
+  for (const id of ["A", "B"] as const) assert.ok(api.includes(`"${id}": "${g.candidates.key[g.selected[id]]}"`), id)
 })
 
 test("Sharpe et rendement recalculés pour un autre spread", () => {

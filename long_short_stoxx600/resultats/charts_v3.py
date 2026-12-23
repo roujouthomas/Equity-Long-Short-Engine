@@ -25,7 +25,7 @@ fig, (a, b) = plt.subplots(2, 1, figsize=(11.5, 8.6), gridspec_kw={"height_ratio
 for c in ("STOXX600", "B", "A"):
     s = nav0(d[c]); a.plot(s.index, s.values, color=cols[c], lw=2.0 if c != "STOXX600" else 1.3, ls="--" if c == "STOXX600" else "-",
                            label=f"{names[c]} : Sharpe {sharpe(c):.2f}, {ann(d[c]):.1%}/an")
-a.set_yscale("log"); a.set_yticks([100, 200, 400, 800, 1600, 3200]); a.yaxis.set_major_formatter(FuncFormatter(fm))
+a.set_yscale("log"); a.set_yticks([100, 200, 300, 400, 500, 600]); a.yaxis.set_major_formatter(FuncFormatter(fm))
 a.set_title("Valeur du portefeuille (base 100, échelle logarithmique, après frais)")
 for c in ("A", "B", "STOXX600"):
     v = nav0(d[c]).iloc[-1]; a.text(d.index[-1] + pd.Timedelta(days=40), v, fm(v, 0), color=cols[c], fontsize=9.5, va="center", fontweight="bold")
@@ -33,14 +33,12 @@ a.legend(loc="upper left", fontsize=9.4, labelcolor=INK)
 for c in ("A", "B"): b.plot(dd(d[c]).index, dd(d[c]).values, color=cols[c], lw=1.5)
 b.plot(dd(d["STOXX600"]).index, dd(d["STOXX600"]).values, color=INK2, lw=1.1, ls="--")
 b.set_title("Perte depuis le plus haut (%)"); b.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.0f}"))
-b.annotate("juil. 2025 : titre shorté ×9.6\n(Abivax), A −24 %", xy=(pd.Timestamp("2025-07-31"), dd(d["A"]).loc["2025-07-31"]), xytext=(pd.Timestamp("2019-01-31"), -27),
-           fontsize=8.8, color=INK2, arrowprops=dict(arrowstyle="-", color="#8a8f98", lw=0.8))
-b.annotate("nov. 2020 : rotation vaccin, A −18 %", xy=(pd.Timestamp("2020-11-30"), dd(d["A"]).loc["2020-11-30"]), xytext=(pd.Timestamp("2013-09-30"), -22),
+b.annotate("nov. 2020 : rotation vaccin, A −7,9 % sur le mois", xy=(pd.Timestamp("2020-11-30"), dd(d["A"]).loc["2020-11-30"]), xytext=(pd.Timestamp("2013-09-30"), -17),
            fontsize=8.8, color=INK2, arrowprops=dict(arrowstyle="-", color="#8a8f98", lw=0.8))
 b.set_xlim(t0, d.index[-1] + pd.Timedelta(days=330))
 fig.text(0.01, 0.005, "Rendements totaux mensuels du moteur quotidien exact, ESTER + 40 bps sur le short, spread 4 bps par notionnel acheté ou vendu, couverture par l'indice incluse.\n"
-         "STOXX 600 dividendes réinvestis (ETF). Univers = titres actuellement dans le STOXX 600 (biais de survie). Paramètres choisis sur tout l'historique : résultat optimiste.", fontsize=8.2, color=INK2)
-plt.tight_layout(rect=(0, 0.035, 1, 1)); plt.savefig("graphique_1_valeur_et_drawdown.png", dpi=160); plt.close()
+         "STOXX 600 dividendes réinvestis (ETF). Univers = titres actuellement dans le STOXX 600 (biais du survivant).\nNet de ce biais, Sharpe {:.2f} (A) et {:.2f} (B). Paramètres choisis sur l'historique : résultat optimiste.".format(sharpe("A_corr"), sharpe("B_corr")) + "", fontsize=8.2, color=INK2)
+plt.tight_layout(rect=(0, 0.05, 1, 1)); plt.savefig("graphique_1_valeur_et_drawdown.png", dpi=160); plt.close()
 
 # ---- Figure 2 : rendement annuel + bêta glissant
 fig, (a, b) = plt.subplots(2, 1, figsize=(11.5, 8.6), gridspec_kw={"height_ratios": [1.25, 1]})

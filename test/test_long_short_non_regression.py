@@ -1,13 +1,13 @@
 """Non-régression des chiffres des stratégies A et B (long/short bêta-neutre STOXX 600).
 
 Trois groupes de tests :
-1. PerformanceRetsV3 : Sharpe, rendement, volatilité, max drawdown, bêta, pire mois,
+1. PerformanceRetsV3 (A et B en service) : Sharpe, rendement, volatilité, max drawdown, bêta, pire mois,
    valeur finale, recalculés depuis resultats/rets_v3.csv (bibliothèque standard
    seulement) et comparés aux chiffres de référence du moteur.
-2. FraisTurnoverDonneesReelles : frais totaux et turnover, recalculés en relançant le
+2. FraisTurnoverDonneesReelles (A et B du notebook, A_V3 et B_V3) : frais totaux et turnover, recalculés en relançant le
    moteur quotidien exact du notebook sur les CSV réels ; saute proprement si numpy,
    pandas ou les CSV réels au format du moteur sont absents.
-3. MoteurDonneesSynthetiques : le même calcul de frais et de turnover sur les données
+3. MoteurDonneesSynthetiques (A et B du notebook) : le même calcul de frais et de turnover sur les données
    synthétiques du dépôt, comparé à un instantané du moteur ; saute sans numpy/pandas.
 
 Unités : rendements mensuels en décimal (rets_v3.csv) ; rendement, volatilité et max
@@ -129,12 +129,13 @@ class PerformanceRetsV3(unittest.TestCase):
         f = self.cols["B_f"]
         expo = sum(f) / len(f)
         self.assertAlmostEqual(
-            expo, ref.FICHE_EXPOSITION_MOYENNE_B, delta=TOL_EXPOSITION,
+            expo, ref.REFERENCE_EXPOSITION_MOYENNE["B"], delta=TOL_EXPOSITION,
             msg=self.msg("B", "exposition moyenne (facteur f de la vol cible, fraction du capital)", expo,
-                         ref.FICHE_EXPOSITION_MOYENNE_B, TOL_EXPOSITION, "page 4 et page 5"),
+                         ref.REFERENCE_EXPOSITION_MOYENNE["B"], TOL_EXPOSITION, "page 4 et page 5"),
         )
-        # vol cible : f ≥ 0,25 ; coupe-circuit : × 0,5 au plus, d'où f ≥ 0,125
-        self.assertTrue(all(0.125 - 1e-9 <= x <= 1 + 1e-9 for x in f), "facteur f de B hors de [0,125 ; 1]")
+        # vol cible : f ≥ 0,25
+        self.assertTrue(all(0.25 - 1e-9 <= x <= 1 + 1e-9 for x in f), "facteur f de B hors de [0,25 ; 1]")
+        self.assertEqual(set(self.cols["A_f"]), {1.0}, "A n'a pas de réduction du risque")
         rf = sum(self.cols["RF"]) / len(self.cols["RF"]) * 12
         self.assertAlmostEqual(
             rf, ref.FICHE_RF_MOYEN, delta=TOL_RF,
@@ -221,7 +222,7 @@ class FraisTurnoverDonneesReelles(unittest.TestCase):
 
     def test_moteur_reproduit_la_reference(self):
         for strat in ("A", "B"):
-            for cle, attendu in ref.REFERENCE_PERF[strat].items():
+            for cle, attendu in ref.REFERENCE_PERF_V3[strat].items():
                 with self.subTest(strategie=strat, statistique=cle):
                     obtenu = float(self.res[strat]["stats"][cle])
                     self.assertAlmostEqual(

@@ -30,13 +30,17 @@ function mount(content: HTMLElement, { mode, strategies, series }: Loaded) {
 
   const finding = `100 € investis fin ${monthName(start)} valent ${rows.map((r) => `${final(r.returns)} € avec ${r.s.id}`).join(", ")} et ${final(market.returns)} € avec l’indice`
   const wf = rows.filter((r) => r.s.stats.walkForwardSharpe !== undefined)
-  const scale = Math.max(...rows.map((r) => r.stats.sharpe), 1)
+  /** Net du biais du survivant quand l’API le donne : la validation glissante l’est alors aussi. */
+  const corrected = rows.every((r) => r.s.stats.sharpeCorrected !== undefined)
+  const inSample = (r: (typeof rows)[number]) => corrected ? r.s.stats.sharpeCorrected! : r.stats.sharpe
+  const scale = Math.max(...rows.map(inSample), 1)
   const bar = (value: number, name: string, css: string) =>
     `<div class="sharpe-row"><span>${name}</span><i class="${css}" style="--size:${(Math.max(0, value) / scale * 100).toFixed(1)}%"></i><b>${num(value)}</b></div>`
 
   const lines: [string, (r: (typeof rows)[number]) => string, string][] = [
     ["Sharpe en échantillon", (r) => num(r.stats.sharpe), num(index.sharpe)],
-    ["Sharpe en validation glissante", (r) => r.s.stats.walkForwardSharpe === undefined ? "—" : num(r.s.stats.walkForwardSharpe), "—"],
+    ...(corrected ? [["Sharpe net du biais du survivant", (r) => num(r.s.stats.sharpeCorrected!), "—"] as [string, (r: (typeof rows)[number]) => string, string]] : []),
+    [`Sharpe en validation glissante${corrected ? ", net du biais" : ""}`, (r) => r.s.stats.walkForwardSharpe === undefined ? "—" : num(r.s.stats.walkForwardSharpe), "—"],
     ["Sortino", (r) => num(r.stats.sortino), num(index.sortino)],
     ["Rendement annuel", (r) => pct(r.stats.annualReturn), pct(index.annualReturn)],
     ["Volatilité annuelle", (r) => pct(r.stats.volatility), pct(index.volatility)],
@@ -72,8 +76,8 @@ function mount(content: HTMLElement, { mode, strategies, series }: Loaded) {
       </section>
       ${wf.length ? `<section class="check" aria-labelledby="check-title">
         <h2 id="check-title">Ce qui reste sans connaître le futur</h2>
-        <p>En re-choisissant les réglages chaque année avec le seul passé, le Sharpe baisse. C’est le chiffre le plus prudent pour juger la méthode.</p>
-        ${wf.map((r) => `<div class="sharpe-pair ${strategyTone(r.s.id)}"><h3>${escape(r.s.name)}</h3>${bar(r.stats.sharpe, "En échantillon", "soft")}${bar(r.s.stats.walkForwardSharpe!, "Validation glissante", "solid")}</div>`).join("")}
+        <p>En re-choisissant les réglages chaque année avec le seul passé, le Sharpe baisse. C’est le chiffre le plus prudent pour juger la méthode.${corrected ? " Les deux sont nets du biais du survivant." : ""}</p>
+        ${wf.map((r) => `<div class="sharpe-pair ${strategyTone(r.s.id)}"><h3>${escape(r.s.name)}</h3>${bar(inSample(r), "En échantillon", "soft")}${bar(r.s.stats.walkForwardSharpe!, "Validation glissante", "solid")}</div>`).join("")}
         <a class="more" href="#strategies/${list[0]!.id}/limites">Lire toutes les limites</a>
       </section>` : ""}
     </div>
@@ -85,7 +89,7 @@ function mount(content: HTMLElement, { mode, strategies, series }: Loaded) {
           ${sameWeights ? `<ul class="weights">${weights.map(([key, value]) => `<li style="--size:${value}%"><span>${escape(pillarLabel(key))}</span><b>${short(value)} %</b></li>`).join("")}</ul>` : ""}
           <a class="more" href="#parametres">Explorer la matrice</a></li>
         <li><h3>Acheter et vendre</h3><p>Les ${first.longCount} meilleurs scores sont achetés, les ${first.shortCount} moins bons sont vendus à découvert.</p><a class="more" href="#portefeuille">Voir les positions</a></li>
-        <li><h3>Neutraliser le marché</h3><p>Un ${escape(first.hedge)} compense le bêta restant : le résultat dépend de l’écart entre les deux jambes.</p><a class="more" href="#strategies/${list[0]!.id}/risque">Voir le bêta</a></li>
+        <li><h3>Neutraliser le marché</h3><p>${first.shortExposure === "beta" ? "La jambe vendue est réduite pour égaler le bêta de la jambe achetée, puis un future sur l’indice couvre l’écart restant" : `Un ${escape(first.hedge)} compense le bêta restant`} : le résultat dépend de l’écart entre les deux jambes.</p><a class="more" href="#strategies/${list[0]!.id}/risque">Voir le bêta</a></li>
         <li><h3>Présenter au client</h3><p>Un questionnaire de profil propose une stratégie et produit un rapport A4.</p><a class="more" href="#client">Préparer un rapport</a></li>
       </ol>
     </section>

@@ -18,10 +18,17 @@ def sharpe_of(ex):
     return ex.mean() * 12 / (ex.std(ddof=1) * np.sqrt(12)) if len(ex) > 2 and ex.std(ddof=1) > 0 else np.nan
 
 
+def sortino_of(ex):
+    """Moyenne de l'excès × 12 / (racine de la moyenne des min(excès, 0)², sur tous les mois, × √12)."""
+    ex = np.asarray(ex, float)
+    down = np.sqrt((np.minimum(ex, 0.0) ** 2).mean()) if len(ex) else 0.0
+    return ex.mean() * 12 / (down * np.sqrt(12)) if down > 0 else np.nan
+
+
 def fin_stats(m, win=None):
     if win is not None: m = m.loc[win[0]:win[1]]
     ex, r = m["ret_excess"].values, m["ret_total"].values
-    out = {"sharpe": sharpe_of(ex), "ret": np.prod(1 + r) ** (12 / len(r)) - 1, "vol": ex.std(ddof=1) * np.sqrt(12), "maxdd": max_drawdown(r)}
+    out = {"sharpe": sharpe_of(ex), "sortino": sortino_of(ex), "ret": np.prod(1 + r) ** (12 / len(r)) - 1, "vol": ex.std(ddof=1) * np.sqrt(12), "maxdd": max_drawdown(r)}
     out["calmar"] = out["ret"] / abs(out["maxdd"]) if out["maxdd"] < 0 else np.nan
     mk = (m["bench"] - m["rf"]).values; out["beta"] = np.cov(ex, mk)[0, 1] / mk.var(ddof=1)
     if "hedge_index" in m:

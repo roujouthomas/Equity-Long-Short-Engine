@@ -1,10 +1,9 @@
 """Routes A et B de l'API du moteur long/short STOXX 600 (contrat : backend/API.md).
 
-En attendant le module moteur (issue #7), les séries viennent de
-long_short_stoxx600/resultats/rets_v3.csv (moteur quotidien exact, notebook v3 §25)
-et les données de frais qui n'y figurent pas (turnover, couverture) de la fiche PDF.
-Le Sharpe en validation glissante vient du notebook v3 §24 relancé le 14 décembre 2026, après
-correction du dividende de l'indice (la fiche du 13 décembre, antérieure, le comptait deux fois).
+A et B sont celles en service depuis le 23 décembre 2026 (engine/candidate.py). Les séries viennent de
+long_short_stoxx600/resultats/rets_v3.csv (module moteur quotidien exact) ; turnover et spread du future,
+qui n'y figurent pas, viennent du même module (`summary`). Le Sharpe en validation glissante est celui de la
+matrice élargie (resultats/analyse_criteres_v4.txt), net du biais du survivant.
 Unités : rendements mensuels en décimal ; nom en `Pct` = % ; montants en EUR.
 """
 import csv
@@ -23,6 +22,7 @@ PROJECT = ROOT / "long_short_stoxx600"
 RETS = PROJECT / "resultats" / "rets_v3.csv"
 POSITIONS = PROJECT / "resultats" / "positions_v3.json"
 GRID = PROJECT / "resultats" / "grille_v3.json"
+EXTENDED_GRID = PROJECT / "resultats" / "grille_v4.json"
 BENCHMARK = PROJECT / "data" / "stoxx600_extraction" / "benchmark_monthly.csv.gz"
 OUTPUT = ROOT / "dist" / "api"
 
@@ -34,45 +34,50 @@ BOUNDS = {"spread_bps": (0.0, 10.0), "repo_bps": (30.0, 100.0), "index_div_pct":
 
 # Dividende ajouté à l'indice : 0, car la série de couverture (ETF) est déjà dividendes réinvestis.
 
-# Données absentes de rets_v3.csv : fiche (13 décembre 2026) et notebook v3 §24 pour walkForwardSharpe.
+# Données absentes de rets_v3.csv : module moteur (`summary`, 23 décembre 2026) et, pour walkForwardSharpe,
+# resultats/analyse_criteres_v4.txt (règle « meilleur Sharpe », matrice complète, corrigé du biais du survivant ;
+# brut : 1,22 pour A et 1,12 pour B).
 FICHE = {
     "A": {
         "name": "Stratégie A (Sharpe)",
-        "turnover": 27.8,  # × capital par an, achats + ventes (notebook §26, grille du 21 décembre 2026)
-        "hedgePct": 0.04,  # spread du future, % du capital par an (notebook §26)
-        "walkForwardSharpe": 0.38,  # notebook §24, indice maison, plafond short et coupe-circuit
+        "turnover": 15.01,  # × capital par an, achats + ventes
+        "hedgePct": 0.0,  # spread du future, % du capital par an : moins de 0,005 %, le bêta des deux jambes s'annule presque
+        "walkForwardSharpe": 0.89,
         "volTargetPct": None,
     },
     "B": {
         "name": "Stratégie B (Sharpe + drawdown limité)",
-        "turnover": 19.9,
-        "hedgePct": 0.03,
-        "walkForwardSharpe": 0.42,
-        "volTargetPct": 10,
+        "turnover": 13.51,
+        "hedgePct": 0.0,
+        "walkForwardSharpe": 0.73,
+        "volTargetPct": 6,
     },
 }
 
-# Paramètres communs à A et B (fiche, p. 2-4 ; backend/API.md, clé de candidat).
+# Paramètres communs à A et B (engine/candidate.py ; backend/API.md, clé de candidat).
 PARAMS = {
-    "pillarWeights": {"lowRisk": 25, "dividendYield": 30, "momentum": 45},
-    "longCount": 20,
-    "shortCount": 20,
+    "pillarWeights": {"lowRisk": 35, "dividendYield": 30, "momentum": 35},
+    "longCount": 60,
+    "shortCount": 60,
     "weighting": "inverse de la volatilité",
     "maxWeightPct": 10,
     "rebalancing": "mensuel",
-    "hedge": "future sur l'indice",
-    "circuitBreakerPct": 4,  # coupe-circuit : mois sous −4 % en excès → exposition × 0,5, puis +0,25 par mois
+    "hedge": "short au bêta de la jambe longue, future sur l'indice pour l'écart restant",
+    "circuitBreakerPct": None,
     "shortMaxWeightPct": 10,
+    "sectorNeutral": True,  # scores comparés à ceux du même secteur
+    "minCapBn": 1,  # capitalisation minimale à la date du signal, Md EUR
+    "shortExposure": "beta",  # notionnel short réduit pour égaler le bêta de la jambe longue (« full » : 100 % du capital)
 }
 KEYS = {
-    "A": "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4",
-    "B": "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.vt10_cb4",
+    "A": "beta1y.mom12_1_rev1m.ivol.h0.w35-30-35.none.n60.sec.cap1.xb",
+    "B": "beta1y.mom12_1_rev1m.ivol.h0.w35-30-35.vt6.n60.sec.cap1.xb",
 }
 
 SOURCE = {
     "provider": "Yahoo Finance",
     "extractedOn": "2026-12-09",
-    "engine": "long_short_engine_v3.ipynb, §25 (moteur quotidien exact) : resultats/rets_v3.csv",
+    "engine": "long_short_stoxx600/engine (moteur quotidien exact) : resultats/rets_v3.csv",
 }
 UNITS = {
     "returns": "rendement mensuel en décimal",
@@ -81,15 +86,17 @@ UNITS = {
     "turnover": "× capital par an (achats + ventes)",
 }
 LIMITS = [
-    "Sharpe en échantillon optimiste : paramètres choisis parmi 28 728 candidats × 24 règles de réduction du risque sur l'historique qui les évalue. "
-    "En validation glissante, 0,38 (A) et 0,42 (B) (notebook §24).",
-    "Univers = composition actuelle du STOXX 600 (biais du survivant). La référence (benchmark) est l'indice maison, "
-    "qui a le même biais : titres actuels pondérés par une capitalisation reconstituée, achat-conservation depuis 2010.",
-    "Le bêta est mesuré contre l'indice maison ; la couverture reste un future sur le STOXX 600, d'où un bêta résiduel d'environ −0,1.",
-    "Le pire mois de A (−13,3 %, juillet 2025) vient surtout d'un titre shorté ; coupe-circuit mensuel, mais ni stop-loss intra-mois ni coût d'emprunt par titre.",
+    "Sharpe en échantillon optimiste : critères et paramètres choisis en partie sur l'historique qui les évalue. "
+    "En validation glissante sur la matrice élargie, net du biais du survivant : 0,89 (A) et 0,73 (B). 2019-2026 n'est plus une période de test vierge.",
+    "Univers = composition actuelle du STOXX 600 (biais du survivant). Le short ne vaut que 47 % du capital en moyenne (A) : "
+    "la stratégie est nette acheteuse et profite de ce biais. Net du biais, le Sharpe est de 1,21 (A) et 1,31 (B).",
+    "La référence (benchmark) est l'indice maison, qui a le même biais : titres actuels pondérés par une capitalisation reconstituée, achat-conservation depuis 2010.",
+    "Le bêta est mesuré contre l'indice maison ; la couverture reste un future sur le STOXX 600.",
+    "Le pire mois de A (−7,9 %, novembre 2020) est un rebond général des titres risqués, vendus à découvert. Ni stop-loss intra-mois ni coût d'emprunt par titre.",
+    "Le Sharpe net du biais est bien plus faible depuis 2019 (0,79 pour A, 0,82 pour B) qu'avant.",
     "stoxx600 : indice de prix ; stoxx600Tr : dividendes réinvestis (ETF, série du future) ; benchmark : indice maison.",
-    "Frais recalculés sans le moteur : spread réparti au prorata de l'exposition mensuelle, "
-    "turnover et couverture repris du notebook ; le dividende de l'indice vaut 0 %/an, car la référence contient déjà les dividendes.",
+    "Frais recalculés sans le moteur : spread réparti au prorata de l'exposition mensuelle, repo sur le notionnel short du mois, "
+    "turnover et couverture repris du moteur ; le dividende de l'indice vaut 0 %/an, car la référence contient déjà les dividendes.",
 ]
 
 
@@ -108,7 +115,7 @@ def load_strategies(rets_path=RETS, benchmark_path=BENCHMARK, positions_path=POS
     s'il existe, positions_v3.json (positions mensuelles et attribution, module moteur)."""
     with rets_path.open(encoding="utf-8-sig", newline="") as file:
         rows = list(csv.DictReader(file, strict=True))
-    required = {"date", "A", "B", "BENCH", "STOXX600", "STOXX600_PRIX", "RF", "B_f"}
+    required = {"date", "A", "B", "BENCH", "STOXX600", "STOXX600_PRIX", "RF", "A_f", "B_f", "A_short", "B_short", "A_corr", "B_corr"}
     if not rows or not required.issubset(rows[0]):
         raise ValueError(f"{rets_path.name} ne contient pas les colonnes {sorted(required)}.")
     months = [row["date"] for row in rows]
@@ -123,13 +130,15 @@ def load_strategies(rets_path=RETS, benchmark_path=BENCHMARK, positions_path=POS
     if missing:
         raise ValueError(f"stoxx600_tr_etf manque pour {missing[:3]} dans {benchmark_path.name}.")
 
-    exposure_b = column("B_f")
-    exposure_a = column("A_f") if "A_f" in rows[0] else [1.0] * len(months)
     return {
         "months": months,
         "returns": {"A": column("A"), "B": column("B")},
-        # Exposition des jambes en multiple du capital : facteur de réduction du risque (coupe-circuit, vol cible).
-        "exposure": {"A": exposure_a, "B": exposure_b},
+        # Facteur de réduction du risque (vol cible de B), appliqué aux deux jambes.
+        "exposure": {"A": column("A_f"), "B": column("B_f")},
+        # Notionnel short au rebalancement, en fraction du capital : assiette du repo.
+        "short": {"A": column("A_short"), "B": column("B_short")},
+        # Rendements nets du biais du survivant (engine/survivorship.py).
+        "corrected": {"A": column("A_corr"), "B": column("B_corr")},
         # Indice de prix. La colonne STOXX600 est la série du moteur : le même ETF que stoxx600Tr, arrondi à 5 décimales.
         "stoxx600": column("STOXX600_PRIX"),
         "stoxx600Tr": [levels[m] / levels[previous[m]] - 1 for m in months],
@@ -173,6 +182,12 @@ def _variance(values):
 def sharpe(returns, risk_free):
     excess = [r - f for r, f in zip(returns, risk_free)]
     return _mean(excess) * 12 / (math.sqrt(_variance(excess)) * math.sqrt(12))
+
+
+def sortino(returns, risk_free):
+    """Excès moyen annualisé ÷ écart-type des seuls mois sous le taux sans risque."""
+    excess = [r - f for r, f in zip(returns, risk_free)]
+    return _mean(excess) * 12 / (math.sqrt(_mean([min(x, 0.0) ** 2 for x in excess])) * math.sqrt(12))
 
 
 def annual_return(returns):
@@ -223,20 +238,20 @@ def cost_params(query):
 def costs(data, strategy_id, params):
     """Frais par poste (% du capital par an) et série nette recalculée.
 
-    Spread = turnover × spread ; repo, part fixe = repo × exposition moyenne ;
-    repo, part ESTER = moyenne(ESTER × exposition) ; couverture = fiche.
+    Spread = turnover × spread ; repo, part fixe = repo × notionnel short moyen ;
+    repo, part ESTER = moyenne(ESTER × notionnel short) ; couverture = module moteur.
     La série nette part de rets_v3.csv (scénario 4 bps / 40 bps) et retire chaque mois l'écart de frais :
-    l'écart de spread au prorata de l'exposition du mois, l'écart de repo × exposition du mois.
+    l'écart de spread au prorata de l'exposition du mois, l'écart de repo × notionnel short du mois.
     """
     fiche = FICHE[strategy_id]
-    exposure = data["exposure"][strategy_id]
+    exposure, short = data["exposure"][strategy_id], data["short"][strategy_id]
     mean_exposure = _mean(exposure)
     spread, repo = params["spread_bps"], params["repo_bps"]
 
     lines = {
         "spread": fiche["turnover"] * spread / 100,
-        "repoMargin": repo / 100 * mean_exposure,
-        "repoEster": _mean([rf * e for rf, e in zip(data["riskFree"], exposure)]) * 12 * 100,
+        "repoMargin": repo / 100 * _mean(short),
+        "repoEster": _mean([rf * x for rf, x in zip(data["riskFree"], short)]) * 12 * 100,
         "hedge": fiche["hedgePct"],
     }
     lines["total"] = sum(lines.values())
@@ -244,8 +259,8 @@ def costs(data, strategy_id, params):
     d_spread = (spread - DEFAULTS["spread_bps"]) / 1e4 * fiche["turnover"] / 12
     d_repo = (repo - DEFAULTS["repo_bps"]) / 1e4 / 12
     net = [
-        r - d_spread * e / mean_exposure - d_repo * e
-        for r, e in zip(data["returns"][strategy_id], exposure)
+        r - d_spread * e / mean_exposure - d_repo * x
+        for r, e, x in zip(data["returns"][strategy_id], exposure, short)
     ]
     capital = params["capital_eur"]
     return {
@@ -284,6 +299,8 @@ def strategies_response(data):
             "params": {**PARAMS, "volTargetPct": fiche["volTargetPct"]},
             "stats": {
                 "sharpe": sharpe(returns, data["riskFree"]),
+                "sharpeCorrected": sharpe(data["corrected"][strategy_id], data["riskFree"]),
+                "sortino": sortino(returns, data["riskFree"]),
                 "annualReturn": annual_return(returns),
                 "volatility": math.sqrt(_variance(returns)) * math.sqrt(12),
                 "maxDrawdown": max_drawdown(returns),
@@ -393,16 +410,23 @@ def _month(p, strategy_id, month, envelope):
 
 # --- Grille et candidats hors A et B (module moteur, calcul à la demande) ----------
 
-@functools.lru_cache(maxsize=1)
+@functools.lru_cache(maxsize=2)
 def _grid(path=GRID):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def grid_response():
-    """Grille des 9 576 candidats × 4 règles de risque : export du notebook (format fixé, issue #16)."""
+    """Grille du notebook v3 (format fixé, issue #16). `selected` y désigne le choix du notebook, en service jusqu'au 23 décembre 2026."""
     if not GRID.is_file():
         raise ApiError(404, "Grille absente : lancer long_short_stoxx600/resultats/export_grille_v3.py.")
     return _grid()
+
+
+def extended_grid_response():
+    """Matrice élargie du 22 décembre 2026, au même format, avec sharpeCorrected et sortino (backend/API.md)."""
+    if not EXTENDED_GRID.is_file():
+        raise ApiError(404, "Matrice élargie absente : lancer long_short_stoxx600/resultats/export_grille_v4.py.")
+    return _grid(EXTENDED_GRID)
 
 
 def _month_param(query):
@@ -482,6 +506,8 @@ def _route(data, path, query):
         return universe_response()
     if path == "/api/grid":
         return grid_response()
+    if path == "/api/grid/extended":
+        return extended_grid_response()
     parts = path.split("/")
     if path == "/api/compositions" or (len(parts) in (5, 6) and parts[:3] == ["", "api", "strategies"] and parts[4] == "composition"):
         from . import compositions
