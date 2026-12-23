@@ -125,12 +125,14 @@ def parse_key(key):
     return Candidate(lv, mo, sc, int(hd[1:]), tuple(int(x) for x in ws), rule, scap, **extra)
 
 
-# Grille du 21 décembre 2026 (indice maison, plafond short et coupe-circuit) : notebook v3 §24.
-A = Candidate("beta1y", "mom12_1_rev1m", "ivol", 0, (25, 30, 45), "cb4")
-B = Candidate("beta1y", "mom12_1_rev1m", "ivol", 0, (25, 30, 45), "vt10_cb4")
+# Stratégies en service depuis le 23 décembre 2026 (décision du propriétaire, docs/analyse_criteres_2026-12-22.md) :
+# poids 35/30/35, 60 titres par jambe, neutralité sectorielle, 1 Md EUR au moins, short au bêta de la jambe longue.
+A = Candidate("beta1y", "mom12_1_rev1m", "ivol", 0, (35, 30, 35), "none", 10, 60, True, 1, "beta")
+B = Candidate("beta1y", "mom12_1_rev1m", "ivol", 0, (35, 30, 35), "vt6", 10, 60, True, 1, "beta")
 STRATEGIES = {"A": A, "B": B}
 
-# Remplaçantes proposées le 22 décembre 2026 (docs/analyse_criteres_2026-12-22.md). Les officielles restent A et B
-# tant que le propriétaire n'a pas décidé.
-A_PROPOSED = Candidate("beta1y", "mom12_1_rev1m", "ivol", 0, (35, 30, 35), "none", 10, 60, True, 1, "beta")
-B_PROPOSED = Candidate("beta1y", "mom12_1_rev1m", "ivol", 0, (35, 30, 35), "vt6", 10, 60, True, 1, "beta")
+# A et B jusqu'au 23 décembre 2026 : choix du notebook v3 (§24, grille du 21 décembre). Elles servent à vérifier que le
+# module et le notebook donnent les mêmes chiffres, et de point de comparaison.
+A_V3 = Candidate("beta1y", "mom12_1_rev1m", "ivol", 0, (25, 30, 45), "cb4")
+B_V3 = Candidate("beta1y", "mom12_1_rev1m", "ivol", 0, (25, 30, 45), "vt10_cb4")
+STRATEGIES_V3 = {"A": A_V3, "B": B_V3}

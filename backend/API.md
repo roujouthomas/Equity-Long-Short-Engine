@@ -56,11 +56,11 @@ Champs facultatifs de la matrice élargie (22 décembre 2026), dans cet ordre ap
 
 Exemple : `beta1y.mom12_1_rev1m.ivol.h0.w35-30-35.vt6.n60.sec.cap1.xb`.
 
-A = `beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4` ; B = la même avec `vt10_cb4` (grille du 21 décembre 2026, notebook §24). Avant : `…w20-35-45.none` et `…vt6` (fiche du 13 décembre).
+A = `beta1y.mom12_1_rev1m.ivol.h0.w35-30-35.none.n60.sec.cap1.xb` ; B = la même avec `vt6` (depuis le 23 décembre 2026). Avant, de la plus récente à la plus ancienne : `beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4` et `…vt10_cb4` (grille du 21 décembre, notebook §24), puis `…w20-35-45.none` et `…vt6` (fiche du 13 décembre). Les compositions des deux premières restent servies sans numpy (`resultats/compositions/`).
 
 Les deux règles « réduction après perte » du notebook (§24, drawdown entre 3 et 10 % et entre 5 et 15 %) ne sont pas dans la grille (issue #16) : B ne les retient pas, et elles grossiraient l'export de moitié.
 
-Le formulaire du PM ne propose que des valeurs de la grille : poids de 10 % à 50 % par pas de 5 points, somme 100 %. Le plafond de 10 % par titre et les 20 + 20 titres sont fixes. Une clé hors grille renvoie `400`.
+Le formulaire du PM ne propose que des valeurs de la grille : poids de 10 % à 50 % par pas de 5 points, somme 100 %. Le plafond de 10 % par titre est fixe, comme les 20 + 20 titres de la grille du notebook. Une clé hors grille renvoie `400`.
 
 ## Routes
 
@@ -86,9 +86,9 @@ Format décidé dans l'issue #16. Le type `GridResponse` de `frontend/types.ts` 
 - **Nombre de candidats.** 28 728 combinaisons (7 mesures du faible risque × 6 du momentum × 2 pondérations × 2 détentions × 3 plafonds short × 57 jeux de poids). Le notebook les croise avec 24 règles de risque ; l'export en garde 6 (`none`, `vt6`, `vt8`, `vt10`, `cb4`, `vt10_cb4`) = **172 368 candidats** (`count`), dont A et B.
 - **En colonnes.** `candidates` contient un tableau par champ, la ligne *i* de chaque tableau décrit le même candidat : `key`, indices `structure`, `weights` et `riskReduction` vers `dimensions`, puis `sharpe`, `annualReturn`, `volatility`, `maxDrawdown`, `beta`, `turnover`, `sharpeFirstHalf` et `sharpeSecondHalf` (avant et après `period.halfSplit`).
 - **Clés et libellés.** `key` suit le format ci-dessus. `dimensions` garde les libellés du notebook (`bêta`, `12-1 & retour 1m`, `vol cible 6%`) pour l'affichage ; `dimensions.riskRules[i]` est l'identifiant de `dimensions.riskReductions[i]`.
-- **A et B.** `selected` donne leur ligne ; `walkForward` le Sharpe en validation glissante de la procédure de choix, avec le Sharpe en échantillon sur les mêmes mois (A : 0,40 contre 0,72 ; B : 0,44 contre 0,66).
+- **A et B du notebook.** Dans cette grille, A et B sont celles que le notebook v3 choisit, en service jusqu'au 23 décembre 2026 ; les nouvelles n'y figurent pas (voir la matrice élargie). `selected` donne leur ligne ; `walkForward` le Sharpe en validation glissante de la procédure de choix, avec le Sharpe en échantillon sur les mêmes mois (0,38 pour A, 0,42 pour B).
 - **Moteur et règles.** `engine` vaut `monthly-approx` ; `rules` reprend les hypothèses de frais, de bêta et de devise de l'export (`convertToEur`).
-- **A et B au moteur exact.** Le bloc facultatif `dailyExact` donne les statistiques de A et B simulées par le module moteur (quotidien exact) pour plusieurs plafonds par titre (`capsPct` : 5, 7,5, 10, 15 et 20 %). À 10 %, il retrouve la fiche (Sharpe 1,03 et 1,07, après la correction du dividende de la PR #21). Le formulaire propose ces plafonds pour A et B ; les autres candidats n'existent qu'au plafond de la grille (10 %). Produit par [`export_plafonds_v3.py`](../long_short_stoxx600/resultats/export_plafonds_v3.py).
+- **A et B au moteur exact.** Le bloc facultatif `dailyExact` donne les statistiques de A et B simulées par le module moteur (quotidien exact) pour plusieurs plafonds par titre (`capsPct` : 5, 7,5, 10, 15 et 20 %). À 10 %, il retrouve les chiffres du notebook (Sharpe 1,11 et 1,15). Le formulaire propose ces plafonds pour A et B ; les autres candidats n'existent qu'au plafond de la grille (10 %). Produit par [`export_plafonds_v3.py`](../long_short_stoxx600/resultats/export_plafonds_v3.py).
 - **Production.** [`long_short_stoxx600/resultats/export_grille_v3.py`](../long_short_stoxx600/resultats/export_grille_v3.py) exécute le notebook v3 (§21 à 24) et écrit `grille_v3.json` (2,3 Mo, 0,5 Mo compressé), en devise locale comme la fiche (issue #17). Le front le charge tant que la route répond `404`. Le backend peut servir ce fichier tel quel, ou le recalculer avec le module moteur dans le même format.
 
 ## Matrice élargie : `GET /api/grid/extended`
@@ -97,7 +97,7 @@ Format décidé dans l'issue #16. Le type `GridResponse` de `frontend/types.ts` 
 
 - `dimensions.structures[]` : `legSize` (20, 40, 60), `sectorNeutral` (booléen), `minCapBn` (0 ou 1, Md EUR), `shortExposure` (`full` ou `beta`) ;
 - `candidates.sortino` et `candidates.sharpeCorrected`. Ce dernier retire le biais du survivant. Quand `shortExposure` vaut `beta`, le Sharpe brut en profite : classer et comparer avec `sharpeCorrected` ;
-- `selected` : remplaçantes **proposées** de A et B ; `official` : lignes de A et B officielles ;
+- `selected` : lignes de A et B en service ; `previous` : lignes des anciennes A et B, celles du notebook ;
 - `walkForward.{A,B}` : `sharpeCorrected` et `sortino` en plus.
 
 Seuls les faibles risques `beta1y` et `vol1y_beta1y` sont exportés, en pondération `ivol` et détention `h0`. Produit par [`export_grille_v4.py`](../long_short_stoxx600/resultats/export_grille_v4.py). Analyse : [`analyse_criteres_2026-12-22.md`](../long_short_stoxx600/docs/analyse_criteres_2026-12-22.md).
@@ -106,12 +106,12 @@ Seuls les faibles risques `beta1y` et `vol1y_beta1y` sont exportés, en pondéra
 
 Le module moteur existe : [`long_short_stoxx600/engine/`](../long_short_stoxx600/engine/) (issue #7). Il donne les mêmes colonnes mensuelles que le notebook, au bit près, et retrouve la fiche (tests : `test/test_long_short_engine.py`). Il n'est pas encore branché sur l'API : il exige numpy et pandas, et la décision sur ces dépendances et sur les JSON pré-calculés est en cours (issue #15).
 
-En attendant, [`strategies.py`](strategies.py) sert A et B à partir de `long_short_stoxx600/resultats/rets_v3.csv` (moteur quotidien exact) et de la fiche (turnover, spread du future, Sharpe en validation glissante). Positions et attribution viennent de `long_short_stoxx600/resultats/positions_v3.json`, pré-calculé avec le module par `export_positions_v3.py` : le backend reste en Python standard. Relancer ce script après toute modification du moteur ou des données ; le backend refuse un fichier dont les mois diffèrent de `rets_v3.csv`. Tests : `test/test_strategies_api.py`.
+En attendant, [`strategies.py`](strategies.py) sert A et B à partir de `long_short_stoxx600/resultats/rets_v3.csv` (module moteur quotidien exact) ; turnover et spread du future viennent du même module, le Sharpe en validation glissante de la matrice élargie (net du biais du survivant). `stats.sharpeCorrected` est le Sharpe net de ce biais, `stats.sortino` le Sortino brut. Positions et attribution viennent de `long_short_stoxx600/resultats/positions_v3.json`, pré-calculé avec le module par `export_positions_v3.py` : le backend reste en Python standard. Relancer ce script après toute modification du moteur ou des données ; le backend refuse un fichier dont les mois diffèrent de `rets_v3.csv`. Tests : `test/test_strategies_api.py`.
 
 | Route | État |
 | --- | --- |
 | `/api/strategies`, `/api/strategies/{A,B}/series`, `/api/universe` (`available: false`) | servies |
-| `/api/strategies/{A,B}/costs` | servie. Spread = turnover × spread, réparti au prorata de l'exposition mensuelle (`B_f`) ; repo × exposition du mois. Retrouve les sensibilités de la fiche (p. 6). `index_div_pct` ≠ 0 renvoie `400` : il faut le notionnel de couverture du moteur. |
+| `/api/strategies/{A,B}/costs` | servie. Spread = turnover × spread, réparti au prorata de l'exposition mensuelle (`B_f`) ; repo × notionnel short du mois (`A_short`, `B_short`). Retrouve les sensibilités du moteur exact. `index_div_pct` ≠ 0 renvoie `400` : il faut le notionnel de couverture du moteur. |
 | `/api/strategies/{A,B}/positions[?month=]` | servies (`positions_v3.json`). Mois inconnu : `404` ; mois mal formé : `400`. `returnEur` est en devise locale tant que le moteur l'est (issue #17). `hedge.beta` est le bêta ex ante avant κ ; `hedge.notionalPct` est signé (positif = indice acheté) ; `exposure` = facteur de B. |
 | `attribution` dans `series` de A et B | servie (`positions_v3.json`), à 1e-5 près de `returns` (arrondi à 6 décimales) |
 | `/api/grid` | servie : `long_short_stoxx600/resultats/grille_v3.json` (format de l'issue #16). |

@@ -19,21 +19,21 @@ GRILLE = ref.PROJET / "resultats" / "grille_v4.json"
 if NUMPY_PANDAS:
     import numpy as np
 
-    from long_short_stoxx600.engine import A, A_PROPOSED, B_PROPOSED, Candidate, load_engine, parse_key, run
+    from long_short_stoxx600.engine import A, A_V3, B, Candidate, load_engine, parse_key, run
     from long_short_stoxx600.engine.stats import fin_stats, sharpe_of, sortino_of
 
 
 @unittest.skipUnless(NUMPY_PANDAS, MSG)
 class ClesElargies(unittest.TestCase):
     def test_aller_retour(self):
-        self.assertEqual(A_PROPOSED.key, "beta1y.mom12_1_rev1m.ivol.h0.w35-30-35.none.n60.sec.cap1.xb")
-        for c in (A, A_PROPOSED, B_PROPOSED, replace(A, sector_neutral=True), replace(A, short_cap_pct=6, leg_size=40), replace(A, short_exposure="beta")):
+        self.assertEqual(A.key, "beta1y.mom12_1_rev1m.ivol.h0.w35-30-35.none.n60.sec.cap1.xb")
+        for c in (A_V3, A, B, replace(A_V3, sector_neutral=True), replace(A_V3, short_cap_pct=6, leg_size=40), replace(A_V3, short_exposure="beta")):
             self.assertEqual(parse_key(c.key), c)
 
     def test_segments_invalides(self):
         for suffixe in (".n30", ".n20x", ".cap5", ".xb.sec", ".sec.sec", ".zz", "."):
             with self.subTest(suffixe=suffixe), self.assertRaises(ValueError):
-                parse_key(A.key + suffixe)
+                parse_key(A_V3.key + suffixe)
 
 
 @unittest.skipUnless(NUMPY_PANDAS, MSG)
@@ -41,12 +41,12 @@ class CriteresElargis(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.eng = load_engine()
-        cls.res = {c: run(cls.eng, c) for c in (A, A_PROPOSED, B_PROPOSED)}
+        cls.res = {c: run(cls.eng, c) for c in (A_V3, A, B)}
 
     def test_jambes(self):
         from long_short_stoxx600.engine.benchmark import reconstructed_mcap_eur
         m, h = self.eng.market, self.eng.hedge
-        r = self.res[A_PROPOSED]; rows = m.rows
+        r = self.res[A]; rows = m.rows
         long_w, short_w = r.long_w[rows], r.short_w[rows]
         self.assertTrue(((long_w > 0).sum(axis=1) == 60).all() and ((short_w > 0).sum(axis=1) == 60).all())
         np.testing.assert_allclose(long_w.sum(axis=1), 1.0)
@@ -68,7 +68,7 @@ class CriteresElargis(unittest.TestCase):
             r = run(self.eng, c); l, s = r.long_w[m.rows], r.short_w[m.rows]
             d = l / l.sum(axis=1, keepdims=True) - s / s.sum(axis=1, keepdims=True)
             return np.mean([np.abs(d[:, secteur == x].sum(axis=1)).mean() for x in np.unique(secteur)])
-        self.assertLess(ecart(A_PROPOSED), 0.6 * ecart(replace(A_PROPOSED, sector_neutral=False)))
+        self.assertLess(ecart(A), 0.6 * ecart(replace(A, sector_neutral=False)))
 
     def test_pas_de_regard_vers_le_futur(self):
         """Effacer la fin de l'historique ne change aucun score d'une date antérieure (secteur ; le filtre de taille
@@ -82,7 +82,7 @@ class CriteresElargis(unittest.TestCase):
     def test_instantane(self):
         """Moteur quotidien exact, 22 décembre 2026. Le Sharpe corrigé retire le biais du survivant."""
         from long_short_stoxx600.engine.survivorship import corrected_excess
-        attendu = {A_PROPOSED: (1.65, 3.02, -0.105, 1.21), B_PROPOSED: (1.77, 3.55, -0.069, 1.31), A: (1.11, 1.99, -0.216, 1.11)}
+        attendu = {A: (1.65, 3.02, -0.105, 1.21), B: (1.77, 3.55, -0.069, 1.31), A_V3: (1.11, 1.99, -0.216, 1.11)}
         for c, (sharpe, sortino, perte, corrige) in attendu.items():
             with self.subTest(c.key):
                 s = fin_stats(self.res[c].monthly)
@@ -93,7 +93,7 @@ class CriteresElargis(unittest.TestCase):
 
     def test_correction_nulle_a_100_100(self):
         from long_short_stoxx600.engine.survivorship import corrected_excess
-        np.testing.assert_allclose(corrected_excess(self.eng, self.res[A]), self.res[A].monthly["ret_excess"].values, atol=1e-12)
+        np.testing.assert_allclose(corrected_excess(self.eng, self.res[A_V3]), self.res[A_V3].monthly["ret_excess"].values, atol=1e-12)
 
     def test_grille_vectorisee_identique_aux_jambes(self):
         from long_short_stoxx600.engine.grid import WEIGHTS_PCT, family_returns

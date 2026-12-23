@@ -321,11 +321,11 @@ function mount(content: HTMLElement, loaded: Loaded) {
     content.querySelector("#limits")!.innerHTML = `
       <details ${matchMedia("(max-width: 880px)").matches ? "" : "open"} class="limits-box">
         <summary><h2 id="limits-title">Limites</h2>
-          <span class="limits-short">Sharpe en validation glissante ${num(wf("A") ?? 0.38)} (A) et ${num(wf("B") ?? 0.42)} (B) · biais du survivant, comme l’indice maison · A −13,2 % en juillet 2025, surtout un titre shorté</span></summary>
+          <span class="limits-short">Sharpe en validation glissante ${num(wf("A") ?? 0.89)} (A) et ${num(wf("B") ?? 0.73)} (B) · biais du survivant, comme l’indice maison · A −7,9 % en novembre 2020, rebond des titres shortés</span></summary>
         <ul>
-          <li><strong>Chiffres en échantillon optimistes.</strong> Les paramètres ont été choisis sur l’historique qui les évalue. En validation glissante : Sharpe ${num(wf("A") ?? 0.38)} pour A et ${num(wf("B") ?? 0.42)} pour B.</li>
-          <li><strong>Biais du survivant.</strong> L’univers est l’ensemble des titres actuels du STOXX 600. La référence est l’indice maison, construit sur les mêmes titres (capitalisation reconstituée depuis 2010), pour comparer à biais égal.</li>
-          <li><strong>Un seul titre.</strong> Le pire mois de A (−13,2 % en juillet 2025) vient surtout d’un titre shorté (Abivax, +864 % sur le mois). Le coupe-circuit avait déjà divisé l’exposition par deux après la perte de juin ; sans lui, la perte était de −24,5 %.</li>
+          <li><strong>Chiffres en échantillon optimistes.</strong> Les paramètres ont été choisis sur l’historique qui les évalue. En validation glissante : Sharpe ${num(wf("A") ?? 0.89)} pour A et ${num(wf("B") ?? 0.73)} pour B.</li>
+          <li><strong>Biais du survivant.</strong> L’univers est l’ensemble des titres actuels du STOXX 600. La référence est l’indice maison, construit sur les mêmes titres (capitalisation reconstituée depuis 2010), pour comparer à biais égal. Le short ne vaut que la moitié du capital environ : net de ce biais, le Sharpe est de 1,21 pour A et 1,31 pour B.</li>
+          <li><strong>Rebond des titres risqués.</strong> Le pire mois de A (−7,9 % en novembre 2020) vient d’un rebond général des titres vendus à découvert, pas d’un seul titre.</li>
         </ul>
         <h3>Limites renvoyées par l’API</h3>
         ${apiLimits.length ? `<ul>${apiLimits.map((l) => `<li>${escape(l)}</li>`).join("")}</ul>`

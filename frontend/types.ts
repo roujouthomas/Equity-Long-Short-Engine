@@ -109,6 +109,12 @@ export type StrategyParams = {
   circuitBreakerPct?: number | null
   /** Plafond par titre de la jambe short, en %. */
   shortMaxWeightPct?: number
+  /** Scores comparés à ceux du même secteur. */
+  sectorNeutral?: boolean
+  /** Capitalisation minimale à la date du signal, en Md EUR. */
+  minCapBn?: number
+  /** beta : notionnel short réduit pour égaler le bêta de la jambe longue ; full : 100 % du capital. */
+  shortExposure?: "full" | "beta"
 }
 
 export type StrategyStats = {
@@ -122,7 +128,11 @@ export type StrategyStats = {
   turnover: number
   /** % du capital par an. */
   totalCostPct: number
+  /** Net du biais du survivant. */
   walkForwardSharpe?: number
+  /** Sharpe net du biais du survivant, à préférer au brut pour comparer. */
+  sharpeCorrected?: number
+  sortino?: number
 }
 
 export type StrategySummary = {

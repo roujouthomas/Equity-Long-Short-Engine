@@ -1,9 +1,8 @@
 // DONNÉES DE DÉMONSTRATION — à retirer quand l’API du moteur (agent-backend/moteur-api) est fusionnée.
 // Pour les retirer : supprimer ce dossier et l’import de `loadDemo` dans ../api.ts.
-// Séries : long_short_stoxx600/resultats/rets_v3.csv. Frais et turnover : fiche PDF, page 5 et 6
+// Séries : long_short_stoxx600/resultats/rets_v3.csv. Frais et turnover : module moteur
 // (scénario par défaut : spread 4 bps, repo ESTER + 40 bps, aucun dividende ajouté à l’indice, déjà dividendes réinvestis).
-// Sharpe en validation glissante, frais et turnover : notebook v3, sections 24 et 26, relancé le 21 décembre 2026
-// (indice maison, plafond short et coupe-circuit dans la grille).
+// Sharpe en validation glissante, net du biais du survivant : resultats/analyse_criteres_v4.txt.
 import csv from "../../../long_short_stoxx600/resultats/rets_v3.csv?raw"
 import type {
   ApiEnvelope, CostsResponse, SeriesResponse, StrategiesResponse, StrategyId, StrategyParams, UniverseResponse,
@@ -14,27 +13,30 @@ import { parseReturnsCsv } from "./csv.ts"
 const table = parseReturnsCsv(csv)
 
 const envelope: ApiEnvelope = {
-  source: { provider: "Yahoo Finance", extractedOn: "2026-12-09", engine: "long_short_engine_v3.ipynb, sections 21 à 29" },
+  source: { provider: "Yahoo Finance", extractedOn: "2026-12-09", engine: "long_short_stoxx600/engine (moteur quotidien exact)" },
   units: { returns: "rendement mensuel en décimal", costs: "% du capital par an", amounts: "EUR par an", turnover: "× capital par an" },
   limits: [],
 }
 
 const common: Omit<StrategyParams, "volTargetPct"> = {
-  pillarWeights: { lowRisk: 25, dividendYield: 30, momentum: 45 },
-  longCount: 20,
-  shortCount: 20,
+  pillarWeights: { lowRisk: 35, dividendYield: 30, momentum: 35 },
+  longCount: 60,
+  shortCount: 60,
   weighting: "inverse de la volatilité",
   maxWeightPct: 10,
   rebalancing: "mensuel",
-  hedge: "future sur l’indice",
-  circuitBreakerPct: 4,
+  hedge: "short au bêta de la jambe longue, future sur l’indice pour l’écart restant",
+  circuitBreakerPct: null,
   shortMaxWeightPct: 10,
+  sectorNeutral: true,
+  minCapBn: 1,
+  shortExposure: "beta",
 }
 
-// Fiche, page 5 : % du capital par an. Page 6 : turnover des jambes.
+// Module moteur (23 décembre 2026) : % du capital par an ; turnover des jambes, × capital par an.
 const fiche = {
-  A: { spread: 1.11, repoMargin: 0.37, repoEster: 0.55, hedge: 0.04, total: 2.07, turnover: 27.8, walkForwardSharpe: 0.38 },
-  B: { spread: 0.79, repoMargin: 0.27, repoEster: 0.4, hedge: 0.03, total: 1.49, turnover: 19.9, walkForwardSharpe: 0.42 },
+  A: { spread: 0.6, repoMargin: 0.19, repoEster: 0.27, hedge: 0, total: 1.06, turnover: 15, walkForwardSharpe: 0.89 },
+  B: { spread: 0.54, repoMargin: 0.17, repoEster: 0.24, hedge: 0, total: 0.95, turnover: 13.5, walkForwardSharpe: 0.73 },
 }
 
 const returnsOf = (id: StrategyId) => table[id]
@@ -44,9 +46,9 @@ export function demoStrategies(): StrategiesResponse {
     ...envelope,
     strategies: (["A", "B"] as const).map((id) => ({
       id,
-      key: `beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.${id === "A" ? "cb4" : "vt10_cb4"}`,
+      key: `beta1y.mom12_1_rev1m.ivol.h0.w35-30-35.${id === "A" ? "none" : "vt6"}.n60.sec.cap1.xb`,
       name: id === "A" ? "Stratégie A (Sharpe)" : "Stratégie B (Sharpe + drawdown limité)",
-      params: { ...common, volTargetPct: id === "B" ? 10 : null },
+      params: { ...common, volTargetPct: id === "B" ? 6 : null },
       stats: {
         sharpe: sharpe(returnsOf(id), table.RF),
         annualReturn: annualisedReturn(returnsOf(id)),

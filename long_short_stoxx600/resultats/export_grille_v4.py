@@ -25,7 +25,7 @@ import numpy as np  # noqa: E402
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI.parents[1]))
-from long_short_stoxx600.engine import A, A_PROPOSED, B, B_PROPOSED, Candidate, load_engine  # noqa: E402
+from long_short_stoxx600.engine import A, A_V3, B, B_V3, Candidate, load_engine  # noqa: E402
 from long_short_stoxx600.engine.candidate import LEG_SIZES, MIN_CAPS_BN, SHORT_EXPOSURES  # noqa: E402
 from long_short_stoxx600.engine.features import LOWVOL_VARIANTS, MOM_VARIANTS  # noqa: E402
 from long_short_stoxx600.engine.grid import WEIGHTS_PCT, family_returns  # noqa: E402
@@ -166,13 +166,13 @@ def export(raw, corrected, turns, col, wf):
                   "minCapBn": "Md EUR, capitalisation reconstituée à la date du signal", "legSize": "titres par jambe"},
         "limits": [base["limits"][0], base["limits"][1],
                    "Quand le short est réduit (shortExposure = beta), le Sharpe brut profite du biais du survivant : comparer sharpeCorrected.",
-                   "selected donne les remplaçantes proposées de A et B, pas les stratégies officielles.", base["limits"][3]],
-        "period": base["period"], "rules": {**base["rules"], "longCount": A_PROPOSED.leg_size, "shortCount": A_PROPOSED.leg_size},
+                   "selected donne A et B en service depuis le 23 décembre 2026 ; previous, celles du notebook v3, en service avant.", base["limits"][3]],
+        "period": base["period"], "rules": {**base["rules"], "longCount": A.leg_size, "shortCount": A.leg_size},
         "dimensions": {"structures": structures, "weights": [dict(zip(("lowRisk", "dividendYield", "momentum"), w)) for w in WEIGHTS_PCT],
                        "riskReductions": ["aucune" if make_overlay(r) is None else make_overlay(r).label() for r in RULES], "riskRules": RULES},
-        "candidates": cols, "selected": {"A": cols["key"].index(A_PROPOSED.key), "B": cols["key"].index(B_PROPOSED.key)},
-        "official": {"A": cols["key"].index(A.key), "B": cols["key"].index(B.key)},
-        "walkForward": {"A": forward("A", A_PROPOSED.key), "B": forward("B", B_PROPOSED.key)}, "engine": "monthly-approx", "count": len(cols["key"]),
+        "candidates": cols, "selected": {"A": cols["key"].index(A.key), "B": cols["key"].index(B.key)},
+        "previous": {"A": cols["key"].index(A_V3.key), "B": cols["key"].index(B_V3.key)},
+        "walkForward": {"A": forward("A", A.key), "B": forward("B", B.key)}, "engine": "monthly-approx", "count": len(cols["key"]),
     }
     (ICI / "grille_v4.json").write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
 

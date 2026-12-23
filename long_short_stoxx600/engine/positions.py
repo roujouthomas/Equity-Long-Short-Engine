@@ -12,12 +12,12 @@ from .data import EXTRACTED_ON, PROVIDER
 from .market import pillar_arrays, score_from
 
 def r6(x):
-    return round(float(x), 6)
+    return round(float(x), 6) + 0.0  # + 0.0 : pas de −0
 
 
 def r4(x):
     x = float(x)
-    return None if not np.isfinite(x) else round(x, 4)
+    return None if not np.isfinite(x) else round(x, 4) + 0.0
 
 
 def positions_body(engine, candidates, **run_options):

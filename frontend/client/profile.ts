@@ -78,7 +78,7 @@ export function recommend(a: ClientAnswers, maxDrawdowns: Record<StrategyId, num
     reasons.push("La stratégie A maximise le Sharpe sans limite de drawdown : pertes passées plus profondes que B.")
   } else {
     reasons.push(`Ni contrainte de prudence (horizon ≥ ${RULE.prudentHorizonYears} ans, perte acceptable ≥ ${RULE.prudentMaxLossPct} %), ni ensemble des critères dynamiques.`)
-    reasons.push("La stratégie B offre un Sharpe proche de A avec un drawdown historique environ deux fois plus faible.")
+    reasons.push("La stratégie B offre un Sharpe proche de A avec un drawdown historique plus faible d’un tiers environ.")
   }
   return { profile, strategy, reasons, lossExceeded: lossExceeded(a.maxLossPct, maxDrawdowns[strategy]) }
 }

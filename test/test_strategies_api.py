@@ -1,7 +1,7 @@
 """Routes A et B de l'API du moteur (backend/strategies.py), contrat backend/API.md.
 
-Les valeurs attendues viennent du notebook v3 relancé le 14 décembre 2026 (dividende de l'indice corrigé),
-de la fiche PDF pour les frais, et de resultats/rets_v3.csv.
+A et B sont celles en service depuis le 23 décembre 2026. Les valeurs attendues viennent du module moteur quotidien
+exact (long_short_stoxx600/engine) et de resultats/rets_v3.csv.
 Les sensibilités au spread et au repo (moteur exact) ne servent pas au calcul : elles le vérifient.
 """
 import json
@@ -45,9 +45,11 @@ class DonneesTests(unittest.TestCase):
         # Indice de prix : 232 fin 2026-11 (base 100 fin 2010) ; dividendes réinvestis : 345.
         self.assertAlmostEqual(100 * math.prod(1 + r for r in DATA["stoxx600"]), 232.4, delta=0.2)
         self.assertAlmostEqual(100 * math.prod(1 + r for r in DATA["stoxx600Tr"]), 345.0, delta=0.1)
-        # Coupe-circuit 4 % (A et B) et vol cible 10 % (B) : exposition moyenne 0,93 et 0,67 (notebook §26).
-        self.assertAlmostEqual(sum(DATA["exposure"]["A"]) / 191, 0.925, places=3)
-        self.assertAlmostEqual(sum(DATA["exposure"]["B"]) / 191, 0.671, places=3)
+        # A sans réduction du risque, B en vol cible 6 % ; short au bêta de la jambe longue : 47 % et 42 % du capital en moyenne.
+        self.assertEqual(set(DATA["exposure"]["A"]), {1.0})
+        self.assertAlmostEqual(sum(DATA["exposure"]["B"]) / 191, 0.896, places=3)
+        self.assertAlmostEqual(sum(DATA["short"]["A"]) / 191, 0.469, places=3)
+        self.assertAlmostEqual(sum(DATA["short"]["B"]) / 191, 0.422, places=3)
         # Indice maison (référence et bêta) : 330 fin 2026-11, base 100 fin 2010.
         self.assertEqual(len(DATA["benchmark"]), 191)
         self.assertAlmostEqual(100 * math.prod(1 + r for r in DATA["benchmark"]), 330.2, delta=0.2)
@@ -56,27 +58,30 @@ class DonneesTests(unittest.TestCase):
 class StrategiesTests(unittest.TestCase):
     def test_statistiques_du_moteur(self):
         a, b = summary("A")["stats"], summary("B")["stats"]
-        # Grille du 21 décembre 2026 (notebook §25-26) ; bêta contre l'indice maison.
-        self.assertAlmostEqual(a["sharpe"], 1.111, delta=0.005)
-        self.assertAlmostEqual(b["sharpe"], 1.147, delta=0.005)
-        # B : rendement 13,2 %/an, volatilité 10,8 %, max drawdown −15,7 %, bêta −0,07.
-        self.assertAlmostEqual(a["annualReturn"], 0.176, delta=0.0005)
-        self.assertAlmostEqual(b["annualReturn"], 0.132, delta=0.0005)
-        self.assertAlmostEqual(b["volatility"], 0.108, delta=0.0005)
-        self.assertAlmostEqual(b["maxDrawdown"], -0.157, delta=0.001)
-        self.assertAlmostEqual(b["beta"], -0.071, delta=0.005)
-        self.assertAlmostEqual(a["beta"], -0.094, delta=0.005)
-        self.assertAlmostEqual(a["maxDrawdown"], -0.216, delta=0.001)
-        self.assertAlmostEqual(a["totalCostPct"], 2.07, delta=0.005)
-        self.assertAlmostEqual(b["totalCostPct"], 1.49, delta=0.005)
-        self.assertEqual((a["walkForwardSharpe"], b["walkForwardSharpe"]), (0.38, 0.42))
+        attendu = {  # moteur quotidien exact ; bêta contre l'indice maison ; sharpeCorrected : net du biais du survivant
+            "sharpe": (1.647, 1.768, 0.005), "sharpeCorrected": (1.213, 1.310, 0.005), "sortino": (3.017, 3.547, 0.005),
+            "annualReturn": (0.1196, 0.1103, 0.0005), "volatility": (0.0667, 0.0570, 0.0005), "maxDrawdown": (-0.1047, -0.0686, 0.001),
+            "beta": (0.007, 0.011, 0.005), "totalCostPct": (1.062, 0.946, 0.005),
+        }
+        for champ, (pour_a, pour_b, tol) in attendu.items():
+            with self.subTest(champ):
+                self.assertAlmostEqual(a[champ], pour_a, delta=tol)
+                self.assertAlmostEqual(b[champ], pour_b, delta=tol)
+
+    def test_validation_glissante_lue_dans_la_matrice(self):
+        """walkForwardSharpe = Sharpe corrigé de la matrice élargie, à l'arrondi près."""
+        _, grille = get("/api/grid/extended")
+        for ref in ("A", "B"):
+            self.assertAlmostEqual(summary(ref)["stats"]["walkForwardSharpe"], grille["walkForward"][ref]["sharpeCorrected"], delta=0.0051)
+            self.assertEqual(grille["candidates"]["key"][grille["selected"][ref]], summary(ref)["key"])
 
     def test_cles_et_parametres(self):
         a, b = summary("A"), summary("B")
-        self.assertEqual(a["key"], "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4")
-        self.assertEqual(b["key"], "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.vt10_cb4")
-        self.assertEqual((a["params"]["volTargetPct"], b["params"]["volTargetPct"]), (None, 10))
-        self.assertEqual(a["params"]["circuitBreakerPct"], 4)
+        self.assertEqual(a["key"], "beta1y.mom12_1_rev1m.ivol.h0.w35-30-35.none.n60.sec.cap1.xb")
+        self.assertEqual(b["key"], "beta1y.mom12_1_rev1m.ivol.h0.w35-30-35.vt6.n60.sec.cap1.xb")
+        self.assertEqual((a["params"]["volTargetPct"], b["params"]["volTargetPct"]), (None, 6))
+        self.assertIsNone(a["params"]["circuitBreakerPct"])
+        self.assertEqual((a["params"]["longCount"], a["params"]["shortCount"]), (60, 60))
         self.assertEqual(sum(a["params"]["pillarWeights"].values()), 100)
 
     def test_series(self):
@@ -84,39 +89,39 @@ class StrategiesTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["engine"], "daily-exact")
         self.assertEqual(body["returns"], DATA["returns"]["B"])
-        self.assertAlmostEqual(min(body["returns"]), -0.0951, delta=0.0005)  # juillet 2025
+        self.assertAlmostEqual(min(body["returns"]), -0.0510, delta=0.0005)  # novembre 2020
         self.assertEqual(len(body["benchmark"]), len(body["months"]))
         self.assertTrue(body["limits"])
 
 
 class FraisTests(unittest.TestCase):
     def test_scenario_par_defaut_redonne_rets_v3(self):
-        expected = {  # notebook §26 du 21 décembre 2026, % du capital par an
-            "A": {"spread": 1.11, "repoMargin": 0.37, "repoEster": 0.55, "hedge": 0.04, "total": 2.07},
-            "B": {"spread": 0.79, "repoMargin": 0.27, "repoEster": 0.40, "hedge": 0.03, "total": 1.49},
+        expected = {  # moteur exact, % du capital par an
+            "A": {"spread": 0.600, "repoMargin": 0.188, "repoEster": 0.274, "hedge": 0.0, "total": 1.062},
+            "B": {"spread": 0.540, "repoMargin": 0.170, "repoEster": 0.236, "hedge": 0.0, "total": 0.946},
         }
         for strategy_id, lines in expected.items():
             with self.subTest(strategy=strategy_id):
                 body = cost(strategy_id)
                 self.assertEqual(body["netReturns"], DATA["returns"][strategy_id])
-                # Tolérance : arrondi de la fiche (±0,005) + turnover arrondi à ±0,05 × 4 bps (±0,002).
+                # Tolérance : le moteur calcule le repo jour par jour, l'API sur le notionnel du rebalancement.
                 for name, pct in lines.items():
-                    self.assertAlmostEqual(body["costs"][name]["pctPerYear"], pct, delta=0.0075, msg=name)
+                    self.assertAlmostEqual(body["costs"][name]["pctPerYear"], pct, delta=0.002, msg=name)
                 total = body["costs"]["total"]
                 self.assertAlmostEqual(total["eurPerYear"], total["pctPerYear"] / 100 * 100e6)
 
     def test_sensibilites_du_moteur(self):
-        # De 0 à 10 bps de spread, Sharpe de A 1,18 → 1,00 et de B 1,22 → 1,04 (moteur exact : 1,18 → 1,02 et 1,22 → 1,04).
-        for strategy_id, (at0, at10) in {"A": (1.184, 1.001), "B": (1.219, 1.039)}.items():
+        # Moteur exact, de 0 à 10 bps de spread : Sharpe de A 1,738 → 1,512 et de B 1,862 → 1,626.
+        for strategy_id, (at0, at10) in {"A": (1.738, 1.512), "B": (1.862, 1.626)}.items():
             with self.subTest(strategy=strategy_id):
                 self.assertAlmostEqual(cost(strategy_id, spread_bps=0)["sharpe"], at0, delta=0.006)
                 self.assertAlmostEqual(cost(strategy_id, spread_bps=10)["sharpe"], at10, delta=0.005)
-        # Notebook §26 : à 3 bps, frais totaux 1,79 % (A) et 1,29 % (B).
-        self.assertAlmostEqual(cost("A", spread_bps=3)["costs"]["total"]["pctPerYear"], 1.79, delta=0.006)
-        self.assertAlmostEqual(cost("B", spread_bps=3)["costs"]["total"]["pctPerYear"], 1.29, delta=0.007)
-        # Moteur exact : un repo à ESTER + 100 bps coûte 0,04 point de Sharpe à A.
+        # Moteur exact : à 3 bps, frais totaux 0,912 % (A) et 0,811 % (B).
+        self.assertAlmostEqual(cost("A", spread_bps=3)["costs"]["total"]["pctPerYear"], 0.912, delta=0.002)
+        self.assertAlmostEqual(cost("B", spread_bps=3)["costs"]["total"]["pctPerYear"], 0.811, delta=0.002)
+        # Moteur exact : un repo à ESTER + 100 bps coûte 0,043 point de Sharpe à A.
         drop = cost("A")["sharpe"] - cost("A", repo_bps=100)["sharpe"]
-        self.assertAlmostEqual(drop, 0.036, delta=0.006)
+        self.assertAlmostEqual(drop, 0.043, delta=0.003)
 
     def test_serie_nette_coherente_avec_les_frais(self):
         for strategy_id in ("A", "B"):
@@ -182,41 +187,48 @@ class PositionsTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["months"], DATA["months"])
 
-    def test_juillet_2025_abivax(self):
-        # Exemple de l'issue #10 : le short sur Abivax explique la perte de A en juillet 2025. Le coupe-circuit
-        # avait réduit l'exposition de moitié (perte de juin) : 1,77 % du capital au lieu de 3,54 %.
-        p = positions("A", "2025-07")
-        self.assertEqual(p["rebalanceDate"], "2025-06-30")
-        abvx = next(h for h in p["holdings"] if h["ticker"] == "ABVX.PA")
-        self.assertEqual((abvx["side"], abvx["monthsHeld"]), ("short", 1))
-        self.assertAlmostEqual(abvx["weightPct"], 1.77, delta=0.005)
-        self.assertAlmostEqual(abvx["returnEur"], 8.64, delta=0.005)       # +864 %
-        self.assertAlmostEqual(abvx["contribution"], -0.1413, delta=5e-5)  # −14,1 points de capital
-        self.assertEqual(min(p["holdings"], key=lambda h: h["contribution"])["ticker"], "ABVX.PA")
-        self.assertIn({"ticker": "ABVX.PA", "name": "ABIVAX Société Anonyme", "side": "short"}, p["entered"])
+    def test_novembre_2020_pire_mois(self):
+        # Pire mois de A : les titres risqués, vendus à découvert, rebondissent ensemble. Vallourec est la plus grosse perte.
+        p = positions("A", "2020-11")
+        self.assertEqual(p["rebalanceDate"], "2020-10-31")
+        vk = next(h for h in p["holdings"] if h["ticker"] == "VK.PA")
+        self.assertEqual((vk["side"], vk["monthsHeld"]), ("short", 9))
+        self.assertAlmostEqual(vk["weightPct"], 0.556, delta=0.005)
+        self.assertAlmostEqual(vk["returnEur"], 1.352, delta=0.005)
+        self.assertAlmostEqual(vk["contribution"], -0.0075, delta=5e-5)
+        self.assertEqual(min(p["holdings"], key=lambda h: h["contribution"])["ticker"], "VK.PA")
         # Somme des contributions de la jambe short = P&L short de l'attribution.
         _, series = get("/api/strategies/A/series")
-        k = series["months"].index("2025-07")
+        k = series["months"].index("2020-11")
         shorts = sum(h["contribution"] for h in p["holdings"] if h["side"] == "short")
         self.assertAlmostEqual(shorts, series["attribution"]["short"][k], delta=1e-4)
-        self.assertAlmostEqual(series["returns"][k], -0.13247, delta=1e-5)
+        self.assertAlmostEqual(series["returns"][k], -0.07914, delta=1e-5)
 
     def test_jambes_et_couverture(self):
-        for strategy_id, exposure in (("A", 0.5), ("B", 0.3397)):
-            p = positions(strategy_id, "2025-07")
+        # Vol cible : B est à 64 % de l'exposition de A en novembre 2020. Le short suit le bêta de la jambe longue.
+        for strategy_id, exposure in (("A", 1.0), ("B", 0.6424)):
+            p = positions(strategy_id, "2020-11")
             s = p["summary"]
-            self.assertEqual(s["count"], 40)
-            self.assertEqual(sum(h["side"] == "long" for h in p["holdings"]), 20)
+            self.assertEqual(s["count"], 120)
+            self.assertEqual(sum(h["side"] == "long" for h in p["holdings"]), 60)
             self.assertAlmostEqual(s["longPct"], exposure * 100, delta=0.01)
-            self.assertAlmostEqual(s["shortPct"], exposure * 100, delta=0.01)
-            self.assertAlmostEqual(s["netPct"], 0, delta=0.01)
+            self.assertAlmostEqual(s["shortPct"], exposure * 42.719, delta=0.01)
             self.assertTrue(all(h["weightPct"] <= 10 * exposure + 1e-6 for h in p["holdings"]), "plafond 10 % par titre")
-            self.assertEqual((p["hedge"]["beta"], p["hedge"]["kappa"]), (-0.8159, 1.1597))
-        self.assertAlmostEqual(positions("A", "2025-07")["hedge"]["notionalPct"], 47.313, delta=1e-3)
+            # Les deux jambes ont le même bêta : le future n'a rien à couvrir.
+            self.assertEqual((p["hedge"]["beta"], p["hedge"]["notionalPct"]), (0, 0))
+
+    def test_ancienne_a_figee(self):
+        """A du notebook v3 reste consultable sans le moteur : juillet 2025, un seul titre shorté (Abivax) fait le pire mois."""
+        status, c = get("/api/strategies/beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4/composition/s4-c10")
+        self.assertEqual((status, c["frozen"]), (200, True))
+        k = c["series"]["months"].index("2025-07")
+        self.assertAlmostEqual(c["series"]["returns"][k], -0.13247, delta=1e-5)
+        abvx = next(h for h in c["positions"][k]["holdings"] if h["ticker"] == "ABVX.PA")
+        self.assertAlmostEqual(abvx["contribution"], -0.1413, delta=5e-5)
 
     def test_entrees_sorties_et_anciennete(self):
         premier = positions("A", "2011-01")
-        self.assertEqual((len(premier["entered"]), premier["exited"]), (40, []))
+        self.assertEqual((len(premier["entered"]), premier["exited"]), (120, []))
         p = positions("A", "2025-07")
         self.assertEqual(len(p["entered"]), len(p["exited"]))
         avant = {h["ticker"]: h["side"] for h in positions("A", "2025-06")["holdings"]}
@@ -276,7 +288,7 @@ try:
 except ImportError:
     MOTEUR = False
 
-CLE_A = "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4"
+CLE_A = "beta1y.mom12_1_rev1m.ivol.h0.w35-30-35.none.n60.sec.cap1.xb"
 
 
 class GrilleEtCandidatsTests(unittest.TestCase):
