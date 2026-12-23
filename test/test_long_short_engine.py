@@ -3,13 +3,15 @@
 1. ModuleReproduitLaFiche : le module, lancé sur les données versionnées
    (long_short_stoxx600/data/stoxx600_extraction/*.csv.gz), retrouve les chiffres de la fiche
    (statistiques, frais, turnover, pire mois, valeur finale, exposition de B) avec les mêmes
-   tolérances que test_long_short_non_regression.py, et les rendements de resultats/rets_v3.csv.
+   tolérances que test_long_short_non_regression.py.
 2. Attribution : long + short + couverture + taux sans risque − repo − frais = rendement, à 1e-9
    près chaque mois ; contributions par titre cohérentes avec les jambes.
 3. ModuleIdentiqueAuNotebook : mêmes colonnes mensuelles que le notebook exécuté (fin_run,
    §22), au bit près, sur les données réelles (devise locale et euros) et synthétiques.
 4. ModuleDonneesSynthetiques : frais et turnover égaux à l'instantané du notebook.
-5. CleDeCandidat : clés de A et B, clés hors grille refusées.
+5. StrategiesEnService : A et B depuis le 23 décembre 2026, égales aux fichiers de resultats/. Les points 1 à 4 portent
+   sur les A et B du notebook (A_V3, B_V3).
+6. CleDeCandidat : clés de A et B, clés hors grille refusées.
 
 Unités : rendements mensuels en décimal ; rendement, vol et max drawdown annualisés en décimal ;
 frais en % du capital par an ; turnover en multiple du capital par an.
@@ -39,7 +41,7 @@ MSG_DONNEES = f"{DONNEES} incomplet : CSV d'entrée du moteur absents"
 if NUMPY_PANDAS:
     import numpy as np
 
-    from long_short_stoxx600.engine import A, B, EngineConfig, load_engine, parse_key, run, summary
+    from long_short_stoxx600.engine import A, A_V3, B, B_V3, EngineConfig, load_engine, parse_key, run, summary
 
 # Colonnes mensuelles du notebook (fin_engine, §22) que le module doit reproduire au bit près.
 COLONNES_NOTEBOOK = ("long_pnl", "short_pnl", "repo", "tc", "hedge", "hedge_tc", "ret_total", "ret_excess", "rf", "bench",
@@ -70,10 +72,12 @@ def _extraire_synthetique():
 @unittest.skipUnless(NUMPY_PANDAS, MSG_NUMPY)
 @unittest.skipUnless(DONNEES_OK, MSG_DONNEES)
 class ModuleReproduitLaFiche(unittest.TestCase):
+    """A et B du notebook v3 (A_V3, B_V3)."""
+
     @classmethod
     def setUpClass(cls):
         cls.eng = load_engine()
-        cls.res = {lab: summary(cls.eng, c) for lab, c in (("A", A), ("B", B))}
+        cls.res = {lab: summary(cls.eng, c) for lab, c in (("A", A_V3), ("B", B_V3))}
 
     def test_periode(self):
         m = self.res["A"]["result"].monthly
@@ -83,7 +87,7 @@ class ModuleReproduitLaFiche(unittest.TestCase):
 
     def test_statistiques_a_et_b(self):
         for strat in ("A", "B"):
-            for cle, attendu in ref.REFERENCE_PERF[strat].items():
+            for cle, attendu in ref.REFERENCE_PERF_V3[strat].items():
                 with self.subTest(strategie=strat, statistique=cle):
                     obtenu = float(self.res[strat]["stats"][cle])
                     self.assertAlmostEqual(
@@ -113,27 +117,14 @@ class ModuleReproduitLaFiche(unittest.TestCase):
         for strat in ("A", "B"):
             r = self.res[strat]["result"].monthly["ret_total"].values
             with self.subTest(strategie=strat, grandeur="pire mois"):
-                self.assertAlmostEqual(float(r.min()), ref.REFERENCE_PIRE_MOIS[strat], delta=nr.TOL_PIRE_MOIS)
+                self.assertAlmostEqual(float(r.min()), ref.REFERENCE_PIRE_MOIS_V3[strat], delta=nr.TOL_PIRE_MOIS)
             with self.subTest(strategie=strat, grandeur="valeur finale base 100"):
-                self.assertAlmostEqual(float(100 * np.prod(1 + r)), ref.REFERENCE_VALEUR_FINALE[strat], delta=nr.TOL_VALEUR_FINALE)
-        self.assertAlmostEqual(self.res["B"]["meanExposure"], ref.FICHE_EXPOSITION_MOYENNE_B, delta=nr.TOL_EXPOSITION,
-                               msg="exposition moyenne de B (facteur de la vol cible), fiche pages 4 et 5")
-        # A n'a que le coupe-circuit à 4 % : exposition moyenne 0,93 (notebook §26)
-        self.assertAlmostEqual(self.res["A"]["meanExposure"], 0.925, delta=nr.TOL_EXPOSITION)
-
-    def test_rendements_de_rets_v3(self):
-        cols = ref.lire_rets_v3()
-        mA, mB = self.res["A"]["result"].monthly, self.res["B"]["result"].monthly
-        self.assertEqual([d.strftime("%Y-%m") for d in mA.index], cols["date"])
-        series = {"A": mA["ret_total"], "B": mB["ret_total"], "BENCH": mA["bench"], "STOXX600": mA["hedge_index"], "RF": mA["rf"],
-                  "A_f": mA["f"], "B_f": mB["f"]}
-        for nom, s in series.items():
-            with self.subTest(colonne=nom):
-                ecart = float(np.max(np.abs(s.values - np.array(cols[nom]))))
-                self.assertLessEqual(ecart, TOL_RETS_V3, f"{nom} : écart max {ecart:.2e} avec resultats/rets_v3.csv (arrondi à 5 décimales)")
+                self.assertAlmostEqual(float(100 * np.prod(1 + r)), ref.REFERENCE_VALEUR_FINALE_V3[strat], delta=nr.TOL_VALEUR_FINALE)
+            with self.subTest(strategie=strat, grandeur="exposition moyenne"):
+                self.assertAlmostEqual(self.res[strat]["meanExposure"], ref.REFERENCE_EXPOSITION_MOYENNE_V3[strat], delta=nr.TOL_EXPOSITION)
 
     def test_pire_mois_de_a_vient_d_abivax(self):
-        # Garde-fou affiché par l'API (limits) : juillet 2025, un seul titre shorté.
+        # Ce que 20 titres par jambe sans taille minimale coûtaient : juillet 2025, un seul titre shorté.
         res = self.res["A"]["result"]
         m = res.monthly
         k = int(np.argmin(m["ret_total"].values))
@@ -145,7 +136,7 @@ class ModuleReproduitLaFiche(unittest.TestCase):
         self.assertLess(res.sim.contrib[k][j], -0.10, "Abivax coûte plus de 10 % du capital à A en juillet 2025")
 
     def test_attribution_exacte(self):
-        for strat, cand, kw in (("A", A, {}), ("B", B, {}), ("A, spread 10 bps", A, {"spread_bps": 10.0})):
+        for strat, cand, kw in (("A", A_V3, {}), ("B", B_V3, {}), ("A, spread 10 bps", A_V3, {"spread_bps": 10.0})):
             m = run(self.eng, cand, **kw).monthly
             somme = m.long_pnl + m.short_pnl + m.hedge + m.rf_pnl - m.repo - (m.tc_rebal + m.trim_cost + m.hedge_tc)
             ecart = float(np.max(np.abs(somme - m.ret_total)))
@@ -166,7 +157,7 @@ class ModuleReproduitLaFiche(unittest.TestCase):
 
     def test_euros_instantane(self):
         eng = load_engine(cfg=EngineConfig(convert_to_eur=True))
-        for strat, cand in (("A", A), ("B", B)):
+        for strat, cand in (("A", A_V3), ("B", B_V3)):
             s = summary(eng, cand)
             obtenu = {**{k: float(s["stats"][k]) for k in ("sharpe", "ret", "vol", "maxdd", "beta")},
                       "frais": s["costsPct"]["total"], "turnover": s["turnover"]}
@@ -174,6 +165,62 @@ class ModuleReproduitLaFiche(unittest.TestCase):
                 with self.subTest(strategie=strat, grandeur=cle):
                     self.assertAlmostEqual(obtenu[cle], v, delta=nr.TOL_INSTANTANE,
                                            msg=f"{strat} en euros : {cle} = {obtenu[cle]:.6f}, instantané = {v} (issue #17)")
+
+
+@unittest.skipUnless(NUMPY_PANDAS, MSG_NUMPY)
+@unittest.skipUnless(DONNEES_OK, MSG_DONNEES)
+class StrategiesEnService(unittest.TestCase):
+    """A et B depuis le 23 décembre 2026 : le module redonne les fichiers de resultats/ servis par l'API."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.eng = load_engine()
+        cls.res = {lab: summary(cls.eng, c) for lab, c in (("A", A), ("B", B))}
+
+    def test_statistiques_frais_turnover(self):
+        for strat in ("A", "B"):
+            r = self.res[strat]; mois = r["result"].monthly["ret_total"].values
+            obtenu = {**{k: (float(r["stats"][k]), v, nr.TOL[k]) for k, v in ref.REFERENCE_PERF[strat].items()},
+                      "frais": (r["costsPct"]["total"], ref.REFERENCE_FRAIS[strat], nr.TOL_FRAIS),
+                      "turnover": (r["turnover"], ref.REFERENCE_TURNOVER[strat], nr.TOL_TURNOVER),
+                      "pire mois": (float(mois.min()), ref.REFERENCE_PIRE_MOIS[strat], nr.TOL_PIRE_MOIS),
+                      "valeur finale": (float(100 * np.prod(1 + mois)), ref.REFERENCE_VALEUR_FINALE[strat], nr.TOL_VALEUR_FINALE),
+                      "exposition moyenne": (r["meanExposure"], ref.REFERENCE_EXPOSITION_MOYENNE[strat], nr.TOL_EXPOSITION)}
+            for grandeur, (x, attendu, tol) in obtenu.items():
+                with self.subTest(strategie=strat, grandeur=grandeur):
+                    self.assertAlmostEqual(x, attendu, delta=tol)
+
+    def test_rendements_de_rets_v3(self):
+        from long_short_stoxx600.engine.survivorship import corrected_excess
+        cols = ref.lire_rets_v3()
+        mA, mB = self.res["A"]["result"].monthly, self.res["B"]["result"].monthly
+        self.assertEqual([d.strftime("%Y-%m") for d in mA.index], cols["date"])
+        series = {"A": mA["ret_total"], "B": mB["ret_total"], "BENCH": mA["bench"], "STOXX600": mA["hedge_index"], "RF": mA["rf"],
+                  "A_f": mA["f"], "B_f": mB["f"], "A_short": mA["short_exp"], "B_short": mB["short_exp"],
+                  "A_corr": corrected_excess(self.eng, self.res["A"]["result"]) + mA["rf"], "B_corr": corrected_excess(self.eng, self.res["B"]["result"]) + mB["rf"]}
+        for nom, s in series.items():
+            with self.subTest(colonne=nom):
+                ecart = float(np.max(np.abs(s.values - np.array(cols[nom]))))
+                self.assertLessEqual(ecart, TOL_RETS_V3, f"{nom} : écart max {ecart:.2e} avec resultats/rets_v3.csv (arrondi à 5 décimales)")
+
+    def test_aucun_titre_ne_fait_le_pire_mois(self):
+        # Texte affiché par l'API (limits) : novembre 2020, rebond général des shorts ; aucun titre ne coûte 1 % du capital.
+        res = self.res["A"]["result"]
+        k = int(np.argmin(res.monthly["ret_total"].values))
+        self.assertEqual(res.monthly.index[k].strftime("%Y-%m"), "2020-11")
+        self.assertGreater(float(res.sim.contrib.min()), -0.01)
+        self.assertLess(float(res.monthly["short_pnl"].values[k]), 0)
+
+    def test_contributions_et_attribution(self):
+        for strat in ("A", "B"):
+            res = self.res[strat]["result"]; m, c, t = res.monthly, res.sim.contrib, res.sim.targets
+            with self.subTest(strategie=strat):
+                self.assertLess(float(np.max(np.abs(np.where(t > 0, c, 0.0).sum(axis=1) - m.long_pnl.values))), 1e-12)
+                self.assertLess(float(np.max(np.abs(np.where(t < 0, c, 0.0).sum(axis=1) - m.short_pnl.values))), 1e-12)
+                self.assertTrue(((t > 0).sum(axis=1) == 60).all() and ((t < 0).sum(axis=1) == 60).all(), "60 longs et 60 shorts chaque mois")
+                self.assertLessEqual(float(np.abs(t).max()), 0.10 + 1e-12, "plafond de 10 % par titre au rebalancement")
+                somme = m.long_pnl + m.short_pnl + m.hedge + m.rf_pnl - m.repo - (m.tc_rebal + m.trim_cost + m.hedge_tc)
+                self.assertLessEqual(float(np.max(np.abs(somme - m.ret_total))), TOL_ATTRIBUTION)
 
 
 @unittest.skipUnless(NOTEBOOK_OK, MSG_NOTEBOOK)
@@ -185,7 +232,7 @@ class ModuleIdentiqueAuNotebook(unittest.TestCase):
         ns = ref.executer_notebook(dossier, convertir_en_eur=eur, frais=False)
         eng = load_engine(dossier, EngineConfig(convert_to_eur=eur))
         self.assertEqual((eng.hedge.h, eng.hedge.s), (ns["HEDGE_H_"], ns["HEDGE_S_"]), "mesure du bêta de la couverture")
-        for strat, c_nb, cand in (("A", ns["CA"], A), ("B", ns["CB"], B)):
+        for strat, c_nb, cand in (("A", ns["CA"], A_V3), ("B", ns["CB"], B_V3)):
             mn, mm = ns["fin_run"](c_nb)["monthly"], run(eng, cand).monthly
             with self.subTest(donnees=str(dossier), eur=eur, strategie=strat):
                 self.assertTrue((mn.index == mm.index).all())
@@ -219,7 +266,7 @@ class ModuleDonneesSynthetiques(unittest.TestCase):
         tmp, dossier = _extraire_synthetique()
         try:
             eng = load_engine(dossier)
-            for strat, cand in (("A", A), ("B", B)):
+            for strat, cand in (("A", A_V3), ("B", B_V3)):
                 s = summary(eng, cand)
                 c = s["costsPct"]
                 obtenu = {"frais": c["total"], "spread": c["spread"], "repo_40": c["repoMargin"], "repo_ester": c["repoEster"],
@@ -253,8 +300,8 @@ class CouvertureSansDoubleComptage(unittest.TestCase):
     def test_double_comptage_gonfle_la_performance(self):
         tmp, dossier = _extraire_synthetique()
         try:
-            sans = summary(load_engine(dossier), A)["stats"]["ret"]
-            avec = summary(load_engine(dossier, index_div_yield=0.035), A)["stats"]["ret"]
+            sans = summary(load_engine(dossier), A_V3)["stats"]["ret"]
+            avec = summary(load_engine(dossier, index_div_yield=0.035), A_V3)["stats"]["ret"]
             self.assertGreater(avec, sans)  # la couverture est en moyenne acheteuse de l'indice
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -263,11 +310,13 @@ class CouvertureSansDoubleComptage(unittest.TestCase):
 @unittest.skipUnless(NUMPY_PANDAS, MSG_NUMPY)
 class CleDeCandidat(unittest.TestCase):
     def test_cles_de_a_et_b(self):
-        self.assertEqual(A.key, "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4")
-        self.assertEqual(B.key, "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.vt10_cb4")
-        self.assertEqual(parse_key(A.key), A)
-        self.assertEqual(parse_key(B.key), B)
-        self.assertEqual(A.weights, (0.25, 0.30, 0.45))
+        self.assertEqual(A.key, "beta1y.mom12_1_rev1m.ivol.h0.w35-30-35.none.n60.sec.cap1.xb")
+        self.assertEqual(B.key, "beta1y.mom12_1_rev1m.ivol.h0.w35-30-35.vt6.n60.sec.cap1.xb")
+        self.assertEqual(A_V3.key, "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.cb4")
+        self.assertEqual(B_V3.key, "beta1y.mom12_1_rev1m.ivol.h0.w25-30-45.vt10_cb4")
+        for c in (A, B, A_V3, B_V3):
+            self.assertEqual(parse_key(c.key), c)
+        self.assertEqual(A.weights, (0.35, 0.30, 0.35))
         # plafond short facultatif dans la clé : .s6 ou .s7, absent = 10 %
         c = parse_key("beta1y.mom12_1_rev1m.eq.h3.w15-45-40.vt6_cb8.s6")
         self.assertEqual((c.short_cap_pct, c.risk_rule), (6, "vt6_cb8"))
@@ -317,6 +366,17 @@ class CritereCoupeCircuitEtPlafondShort(unittest.TestCase):
         pnl, rogne = short_pnl_capped(mk, np.array([[0.02]]), 0.10)
         self.assertAlmostEqual(float(pnl[0]), -0.02 * 1.2, places=6)
         self.assertEqual(float(rogne[0]), 0.0)
+
+    def test_table_de_rognage_propre_a_chaque_marche(self):
+        """Marchés créés et libérés à la suite (Python réutilise leur id) : chacun garde ses propres cours."""
+        from types import SimpleNamespace
+        from long_short_stoxx600.engine.hedge import short_pnl_capped
+        for r in (0.10, 0.20, 0.30, -0.10, -0.20):
+            mk = SimpleNamespace(T=1, M=1, valid_rows=np.array([True]), ps=np.array([0]), pe=np.array([1]),
+                                 pr_d=np.array([[0.0], [r]]), carry=np.zeros((1, 1)), fxf=None, trv=np.array([[r]]))
+            pnl, _ = short_pnl_capped(mk, np.array([[0.02]]), 0.10)
+            self.assertAlmostEqual(float(pnl[0]), -0.02 * r, places=6)
+            del mk
 
 
 @unittest.skipUnless(NUMPY_PANDAS, MSG_NUMPY)

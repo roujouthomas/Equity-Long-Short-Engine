@@ -85,16 +85,17 @@ def kappa_path(u, x, calib_min, bounds):
 
 
 TRIM_STEP = 0.0025
-_TRIM = {}
 
 
 def trim_table(market, scap):
     """P&L (gain > 0) d'un short de poids initial w0 rogné chaque jour au plafond `scap`, avec les cours quotidiens
     du mois, pour une grille de w0 (pas de 0,25 %) : tableaux (mois, titres, grille) et notionnel racheté. Si le
     plafond n'est jamais atteint, P&L = −w0 × rendement du mois. Un saut d'un jour n'est rogné qu'après coup."""
-    key = (id(market), scap)
-    if key in _TRIM:
-        return _TRIM[key]
+    # Le cache vit sur le marché : un cache global à clé id(market) mélangeait deux marchés, car Python
+    # réutilise l'id d'un objet libéré.
+    cache = market.__dict__.setdefault("_trim_tables", {})
+    if scap in cache:
+        return cache[scap]
     T_, M_ = market.T, market.M
     g = np.round(np.arange(1, int(round(scap / TRIM_STEP)) + 1) * TRIM_STEP, 6)
     P = np.zeros((T_, M_, len(g)), np.float32); Q = np.zeros((T_, M_, len(g)), np.float32)
@@ -112,10 +113,10 @@ def trim_table(market, scap):
             if o.any():
                 q += np.where(o, w - scap, 0.0); w = np.where(o, scap, w); hit |= o
         P[i] = np.where(hit, pnl, -g[None, :] * market.trv[i][:, None]); Q[i] = np.where(hit, q, 0.0)
-    if len(_TRIM) > 8:
-        _TRIM.clear()
-    _TRIM[key] = (g, P, Q)
-    return _TRIM[key]
+    if len(cache) > 8:
+        cache.clear()
+    cache[scap] = (g, P, Q)
+    return cache[scap]
 
 
 def short_pnl_capped(market, Ws, scap):

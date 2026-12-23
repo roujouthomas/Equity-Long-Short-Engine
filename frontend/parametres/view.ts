@@ -76,6 +76,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
     <div class="heading"><div><h1>Paramètres</h1>
       <p>${int.format(perRule)} combinaisons × ${grid.dimensions.riskReductions.length} règles de réduction du risque = ${int.format(n)} candidats · ${escape(grid.period.start)} → ${escape(grid.period.end)} · en échantillon</p></div></div>
     ${mode === "prerecorded" ? `<p class="notice" role="note"><strong>Grille préenregistrée.</strong> L’API du moteur ne répond pas : export du notebook (<code>long_short_stoxx600/resultats/grille_v3.json</code>, produit par <code>export_grille_v3.py</code>).</p>` : ""}
+    <p class="notice" role="note"><strong>Grille du notebook v3.</strong> A et B y désignent les stratégies en service jusqu’au 23 décembre 2026. Celles qui les remplacent, dans l’onglet Stratégies, ont des critères absents de cette grille.</p>
     <div class="strategy-layout">
       <div class="strategy-main">
         <section class="panel" aria-labelledby="form-title">
@@ -356,7 +357,7 @@ function mount(content: HTMLElement, grid: GridResponse, mode: GridMode) {
     const ex = exactStats(grid, row, state.capPct)
     const st = ex ?? statsOf(grid, row)
     setSelection({
-      row, key: grid.candidates.key[row]!, strategy: strategyOf(grid, row),
+      row, key: grid.candidates.key[row]!, strategy: null, // A et B de cette grille ne sont plus celles de l’onglet Stratégies
       structure: grid.dimensions.structures[ch.structure]!, weights: grid.dimensions.weights[ch.weights]!,
       riskReduction: grid.dimensions.riskReductions[ch.riskReduction]!,
       stats: { sharpe: ex ? sharpeAtSpread(ex.sharpe, ex.volatility, ex.turnover, ref, state.spreadBps) : adj(row), annualReturn: returnAtSpread(st.annualReturn, st.turnover, ref, state.spreadBps), volatility: st.volatility,

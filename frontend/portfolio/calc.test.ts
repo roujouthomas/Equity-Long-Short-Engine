@@ -1,5 +1,5 @@
 // Tests des calculs de l’onglet Portefeuille. Lancés par `npm test`.
-// Les valeurs de juillet 2025 sont celles de l’API (test/test_strategies_api.py, PositionsTests).
+// Les valeurs de novembre 2020 sont celles de l’API (test/test_strategies_api.py, PositionsTests).
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
@@ -11,27 +11,26 @@ const close = (actual: number, expected: number, tolerance: number) =>
 
 const data = JSON.parse(readFileSync(new URL("../../long_short_stoxx600/resultats/positions_v3.json", import.meta.url), "utf8")) as CompactPositions
 
-test("démo : juillet 2025 de A reproduit l’API (Abivax, short entré ce mois-ci)", () => {
-  const p = expandMonth(data, "A", "2025-07")
-  assert.equal(p.rebalanceDate, "2025-06-30")
-  assert.equal(p.summary.count, 40)
-  // Coupe-circuit : exposition divisée par deux après la perte de juin 2025.
-  close(p.summary.longPct, 50, 0.01)
-  close(p.summary.shortPct, 50, 0.01)
-  close(p.hedge.notionalPct, 47.313, 1e-3)
-  const abvx = p.holdings.find((h) => h.ticker === "ABVX.PA")!
-  assert.equal(abvx.side, "short")
-  assert.equal(abvx.monthsHeld, 1)
-  close(abvx.weightPct, 1.7686, 1e-4)
-  close(abvx.returnEur, 8.638554, 1e-6)
-  close(abvx.contribution, -0.141305, 1e-6)
-  assert.ok(p.entered.some((m) => m.ticker === "ABVX.PA" && m.side === "short"))
+test("démo : novembre 2020 de A reproduit l’API (Vallourec, plus grosse perte)", () => {
+  const p = expandMonth(data, "A", "2020-11")
+  assert.equal(p.rebalanceDate, "2020-10-31")
+  assert.equal(p.summary.count, 120)
+  // Short réduit au bêta de la jambe longue : rien à couvrir par le future.
+  close(p.summary.longPct, 100, 0.01)
+  close(p.summary.shortPct, 42.719, 0.01)
+  close(p.hedge.notionalPct, 0, 1e-3)
+  const vk = p.holdings.find((h) => h.ticker === "VK.PA")!
+  assert.equal(vk.side, "short")
+  assert.equal(vk.monthsHeld, 9)
+  close(vk.weightPct, 0.5556, 1e-4)
+  close(vk.returnEur, 1.3524, 1e-4)
+  close(vk.contribution, -0.007511, 1e-6)
   assert.equal(p.entered.length, p.exited.length)
 })
 
 test("démo : premier mois, tout est entré, rien n’est sorti", () => {
   const p = expandMonth(data, "B", "2011-01")
-  assert.equal(p.entered.length, 40)
+  assert.equal(p.entered.length, 120)
   assert.equal(p.exited.length, 0)
   assert.ok(p.holdings.every((h) => h.monthsHeld === 1))
   assert.throws(() => expandMonth(data, "A", "2030-01"))
@@ -50,8 +49,8 @@ test("attribution : les postes et le total se bouclent sur les 191 mois", () => 
   const a = data.strategies.A.attribution
   const k = data.strategies.A.months.indexOf("2025-07")
   const { lines } = attributionOf(a, a.returns[k]!, k)
-  close(lines.find((l) => l.key === "short")!.value, -0.146974, 1e-5)
-  close(lines.find((l) => l.key === "long")!.value, 0.010497, 1e-6)
+  close(lines.find((l) => l.key === "short")!.value, -0.016095, 1e-6)
+  close(lines.find((l) => l.key === "long")!.value, 0.007703, 1e-6)
   assert.ok(lines.find((l) => l.key === "repo")!.value <= 0, "le repo coûte")
   assert.ok(lines.find((l) => l.key === "costs")!.value <= 0, "les frais coûtent")
 })
@@ -75,8 +74,9 @@ test("alerte shorts : seuil de 2 points, plus gros short, perte s’il double", 
   close(r.top5Pct, 11, 1e-12)
   assert.deepEqual(shortRisk([]), { losers: [], largest: null, lossIfLargestDoubles: 0, top5Pct: 0 })
 
-  const july = shortRisk(expandMonth(data, "A", "2025-07").holdings)
-  assert.equal(july.losers[0]!.ticker, "ABVX.PA")
+  // 60 titres par jambe : même en novembre 2020, aucun short ne coûte 2 points de capital.
+  const november = shortRisk(expandMonth(data, "A", "2020-11").holdings)
+  assert.deepEqual(november.losers, [])
 })
 
 test("performance relative et rendement composé", () => {
@@ -87,11 +87,12 @@ test("performance relative et rendement composé", () => {
   close(compound([0.1, 0.1, -0.5], 1, 2), -0.45, 1e-12)
 })
 
-test("sortis nommés et lignes rognées au plafond (Abivax, juillet 2025)", () => {
+test("sortis nommés et lignes rognées au plafond", () => {
   const p = expandMonth(data, "A", "2025-07")
   assert.ok(p.exited.length > 0 && p.exited.every((m) => m.name && m.name !== ""))
-  const trimmed = p.holdings.filter((h) => trimmedIntraMonth(h)).map((h) => h.ticker)
-  assert.deepEqual(trimmed, ["ABVX.PA"])
+  assert.ok(!p.holdings.some((h) => trimmedIntraMonth(h)), "aucune ligne au plafond")
+  // Abivax en juillet 2025 dans l’ancienne A : 1,77 % en short, +864 %, rogné au plafond.
+  assert.ok(trimmedIntraMonth({ ...holding("ABVX.PA", "short", 1.7686, -0.141305), returnEur: 8.638554 }))
 })
 
 test("segment de composition écrit comme {x:g} en Python", () => {

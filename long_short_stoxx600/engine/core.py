@@ -15,7 +15,7 @@ from .config import DEFAULT_CONFIG
 from .data import DEFAULT_DATA_DIR
 from .hedge import cand_from_legs, prepare_hedge
 from .market import load_market
-from .portfolio import legs
+from .portfolio import candidate_legs
 from .risk import make_overlay
 from .simulate import fin_engine
 from .stats import cost_breakdown, fin_stats, turnover_of
@@ -60,7 +60,7 @@ def run(engine, candidate, *, spread_bps=None, repo_bps=None, repo_add_rf=None, 
     ht = cfg.hedge_tc_bps if hedge_tc_bps is None else hedge_tc_bps
     cap = cfg.position_cap if position_cap is None else position_cap
     scap = min(candidate.short_cap, cap)
-    Wl, Ws = legs(m, candidate.low_risk, candidate.momentum, candidate.scheme, candidate.hold, candidate.weights, cap, scap)
+    Wl, Ws = candidate_legs(m, candidate, h.betax, cap, scap)
     Wn = Wl - Ws; Wn[:m.rows[0]] = 0.0
     _, _, _, bp, kap, bp0 = cand_from_legs(m, Wl, Ws, h.betax, h.hunit, h.repo_row, cfg.hedge_calib, scap)
     hb = np.zeros(m.T); hb[m.rows] = bp

@@ -23,7 +23,7 @@ export type Selection = {
   chosenAt: string
 }
 
-const KEY = "workshop.selection.v3"
+const KEY = "workshop.selection.v4"
 const EVENT = "workshop:selection"
 
 export function getSelection(): Selection | null {

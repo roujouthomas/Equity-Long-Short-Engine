@@ -55,6 +55,20 @@ def fx_per_eur(inputs, columns, dates):
     return np.where(np.isfinite(out) & (out > 0), out, 1.0)
 
 
+def reconstructed_mcap_eur(inputs, dates):
+    """Capitalisation de chaque titre aux dates données, en euros, à nombre d'actions constant (NaN sans cours).
+
+    Capitalisation actuelle × cours de la date / dernier cours, corrigée du change. Sert au filtre de taille :
+    un titre minuscule à la date n'est dans l'univers que parce qu'il a monté depuis. Les émissions d'actions
+    sont ignorées : la capitalisation d'une société qui a beaucoup émis est surestimée dans le passé.
+    """
+    px = inputs.px_wd.ffill()
+    pos = px.index.searchsorted(pd.DatetimeIndex(dates), side="right") - 1
+    last_px = np.array([s.dropna().iloc[-1] if s.notna().any() else np.nan for _, s in px.items()])
+    fx_now = fx_per_eur(inputs, px.columns, [px.index[-1]])[0]
+    return current_mcap_eur(inputs, px.columns).values * px.iloc[pos].values / last_px * fx_now / fx_per_eur(inputs, px.columns, dates)
+
+
 def bench_weights(inputs, hold, max_cap_ratio=MAX_CAP_RATIO):
     """Poids (somme 1 par ligne valide) de chaque titre au début de chaque mois de détention."""
     px = inputs.px_wd.ffill()
